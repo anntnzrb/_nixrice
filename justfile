@@ -1,5 +1,9 @@
 host := `hostname -s`
 
+# pipe-operators reaches machine nix.conf only after the first switch carrying
+# it; keep evaluation bootstrapped until then (and for fresh checkouts).
+export NIX_CONFIG := env_var_or_default("NIX_CONFIG", "") + "\nextra-experimental-features = pipe-operators"
+
 _default:
     @just --list
 
