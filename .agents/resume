@@ -1,7 +1,0 @@
-#!/bin/sh
-set -eu
-
-swaps=$(/sbin/swapon --show --noheadings)
-if [ -f /var/swapfile ] && [ -z "${swaps}" ]; then
-    sudo /sbin/swapon /var/swapfile
-fi
