@@ -17,7 +17,7 @@ in
           runtimeInputs = [ pkgs.bun ];
           text = ''
             export PATH="$PATH:${lib.liberion.userPath config}"
-            if [ -x ${lib.head sync} ]; then
+            if ${lib.escapeShellArgs sync} --help >/dev/null 2>&1; then
               exec ${lib.escapeShellArgs sync} update
             fi
             exec bun run --cwd "$1/sync" sync update
