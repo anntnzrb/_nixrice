@@ -7,6 +7,7 @@
     firefox
     ghostty
     herdr-desktop
+    paseo-desktop
     safari
     stremio
     t3-desktop
