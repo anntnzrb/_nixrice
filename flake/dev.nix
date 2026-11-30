@@ -7,9 +7,21 @@
       ...
     }:
     let
+      # nix-community/tree-sitter-nix cannot parse pipe operators yet;
+      # pin mightyiam's unmerged PR head until upstream merges support
+      # (https://github.com/nix-community/tree-sitter-nix/pull/159)
       styleLibraries = ps: [
         ps.tree-sitter
-        ps.tree-sitter-grammars.tree-sitter-nix
+        (ps.tree-sitter-grammars.tree-sitter-nix.override {
+          grammarDrv = pkgs.tree-sitter-grammars.tree-sitter-nix.overrideAttrs {
+            src = pkgs.fetchFromGitHub {
+              owner = "molybdenumsoftware";
+              repo = "tree-sitter-nix";
+              rev = "0bc17591265c0ad7466c91e25d047600f14cd77a";
+              hash = "sha256-730bOLFHoaAtNpyGjOtenH/QaHjNJAPAEd6cFtmIupQ=";
+            };
+          };
+        })
       ];
       moduleStyle = lib.liberion.pythonScript pkgs {
         name = "module-style";
