@@ -16,28 +16,28 @@ let
     map (
       a:
       cmd "rule-add ${
-        lib.concatStringsSep " " (
-          lib.mapAttrsToList (
-            flag: value: "--${flag} ${lib.escapeShellArg value}"
-          ) matchers
-        )
+        matchers
+        |> lib.mapAttrsToList (flag: value: "--${flag} ${lib.escapeShellArg value}")
+        |> lib.concatStringsSep " "
       } ${a}"
     ) actions;
   rule = flag: value: ruleWith { ${flag} = value; };
 
-  mask = n: toString (lib.foldl' (acc: _: acc * 2) 1 (lib.range 2 n));
+  mask = n: lib.range 2 n |> lib.foldl' (acc: _: acc * 2) 1 |> toString;
   tags = n: "tags ${mask n}";
 
-  tagBindings = lib.concatMap (
-    n:
-    let
-      key = toString (lib.mod n 10);
-    in
-    [
-      (bind "alt-${key}" "tag-view ${mask n}")
-      (bind "alt-shift-${key}" "window-move-to-tag ${mask n}")
-    ]
-  ) (lib.range 1 10);
+  tagBindings =
+    lib.range 1 10
+    |> lib.concatMap (
+      n:
+      let
+        key = toString (lib.mod n 10);
+      in
+      [
+        (bind "alt-${key}" "tag-view ${mask n}")
+        (bind "alt-shift-${key}" "window-move-to-tag ${mask n}")
+      ]
+    );
 
   gap = {
     top = 6;
@@ -105,12 +105,14 @@ let
   ];
 
   initScript = pkgs.writeShellScript "yashiki-init" (
-    lib.concatMapStringsSep "\n\n" (lib.concatStringsSep "\n") [
+    [
       settings
       bindings
       mainDisplay
       rules
     ]
+    |> map (lib.concatStringsSep "\n")
+    |> lib.concatStringsSep "\n\n"
   );
 
   wm = lib.liberion.darwin.wmHandoff {

@@ -12,7 +12,7 @@ let
     k = "up";
     l = "right";
   };
-  workspaces = lib.genAttrs (map toString (lib.range 0 9)) lib.id;
+  workspaces = lib.genAttrs (lib.range 0 9 |> map toString) lib.id;
 
   bind =
     mods: command:

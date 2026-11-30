@@ -23,14 +23,16 @@ let
     text = builtins.readFile ./reconcile.sh;
   };
   manifest = pkgs.writeText "tailscale-expose-owned.json" (
-    builtins.toJSON (
-      lib.mapAttrsToList (name: mapping: {
+    cfg.expose
+    |> lib.mapAttrsToList (
+      name: mapping: {
         inherit (mapping) port;
         stop =
           lib.splitString " "
             (lib.liberion.tailscaleExpose "tailscale" name mapping).stop;
-      }) cfg.expose
+      }
     )
+    |> builtins.toJSON
   );
   tailscale = lib.getExe tailscalePackage;
   mappings = lib.mapAttrs' (

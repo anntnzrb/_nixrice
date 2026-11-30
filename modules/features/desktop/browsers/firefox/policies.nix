@@ -54,12 +54,15 @@ let
 
   sanitize = cfg.privacy.sanitizeOnShutdown;
   privacy = shared.privacyToSettings cfg.privacy;
-  dedicatedPolicyPreferences = lib.filter (
-    name:
-    lib.hasPrefix "privacy.sanitize." name
-    || lib.hasPrefix "privacy.clearOnShutdown" name
-    || name == "identity.fxaccounts.enabled"
-  ) (lib.attrNames preferences);
+  dedicatedPolicyPreferences =
+    preferences
+    |> lib.attrNames
+    |> lib.filter (
+      name:
+      lib.hasPrefix "privacy.sanitize." name
+      || lib.hasPrefix "privacy.clearOnShutdown" name
+      || name == "identity.fxaccounts.enabled"
+    );
 
   urlTemplate =
     url:
@@ -111,15 +114,16 @@ policies
       }
     else
       false;
-  ExtensionSettings = lib.listToAttrs (
-    map (
+  ExtensionSettings =
+    extensions
+    |> map (
       extension:
       lib.nameValuePair extension.package.addonId {
         installation_mode = "normal_installed";
         install_url = "https://addons.mozilla.org/firefox/downloads/latest/${extension.slug}/latest.xpi";
       }
-    ) extensions
-  );
+    )
+    |> lib.listToAttrs;
   SearchEngines = {
     Add = map searchEngine (lib.attrValues engines);
     Default = engines.${cfg.search.default}.name or cfg.search.default;

@@ -201,10 +201,15 @@ in
                   Up = "up";
                   Right = "right";
                 }
-            // lib.concatMapAttrs (ws: _: {
-              "${mod}+${ws}" = "workspace number ${ws}";
-              "${modShift}+${ws}" = "move container to workspace number ${ws}";
-            }) (lib.genAttrs (map toString (lib.range 1 9)) (_: null));
+            // (
+              lib.range 1 9
+              |> map toString
+              |> map (ws: {
+                "${mod}+${ws}" = "workspace number ${ws}";
+                "${modShift}+${ws}" = "move container to workspace number ${ws}";
+              })
+              |> lib.mergeAttrsList
+            );
 
           gaps = {
             inner = 10;

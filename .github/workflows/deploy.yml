@@ -51,6 +51,9 @@ jobs:
           persist-credentials: false
 
       - uses: DeterminateSystems/nix-installer-action@v23
+        with:
+          extra-conf: |
+            extra-experimental-features = pipe-operators
 
       - id: spec
         run: |
@@ -65,6 +68,9 @@ jobs:
     environment: production
     steps:
       - uses: DeterminateSystems/nix-installer-action@v23
+        with:
+          extra-conf: |
+            extra-experimental-features = pipe-operators
 
       - uses: cachix/cachix-action@v17
         with:

@@ -9,7 +9,7 @@ let
   mkRule =
     pattern:
     "${yabai} -m rule --add ${
-      lib.concatStringsSep " " (lib.mapAttrsToList (k: v: "${k}=${v}") pattern)
+      pattern |> lib.mapAttrsToList (k: v: "${k}=${v}") |> lib.concatStringsSep " "
     } manage=off";
 in
 {

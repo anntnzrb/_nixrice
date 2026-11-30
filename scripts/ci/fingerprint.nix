@@ -5,10 +5,12 @@ let
 
   norm =
     s:
-    lib.concatMapStrings (x: if builtins.isList x then "/nix/store/HASH-" else x) (
-      builtins.split "/nix/store/[a-z0-9]{32}-" (
-        builtins.unsafeDiscardStringContext (toString s)
-      )
+    s
+    |> toString
+    |> builtins.unsafeDiscardStringContext
+    |> builtins.split "/nix/store/[a-z0-9]{32}-"
+    |> lib.concatMapStrings (
+      x: if builtins.isList x then "/nix/store/HASH-" else x
     );
   try =
     x:
@@ -18,7 +20,11 @@ let
     if r.success then r.value else "<eval error>";
 
   pkgs =
-    ps: lib.sort lib.lessThan (lib.unique (map (p: norm (p.drvPath or p)) ps));
+    ps:
+    ps
+    |> map (p: norm (p.drvPath or p))
+    |> lib.unique
+    |> lib.sort lib.lessThan;
   source =
     s:
     let
@@ -46,9 +52,13 @@ let
     activation = lib.mapAttrs (_: a: norm a.data) u.home.activation;
     systemd = lib.genAttrs [ "services" "timers" ] (
       kind:
-      lib.mapAttrs (_: unit: try (norm (builtins.toJSON unit))) (
-        u.systemd.user.${kind} or { }
-      )
+      lib.mapAttrs (
+        _: unit:
+        unit
+        |> builtins.toJSON
+        |> norm
+        |> try
+      ) (u.systemd.user.${kind} or { })
     );
     programs = builtins.filter (
       name:
@@ -63,9 +73,13 @@ let
       && !isAlias (option.enable or { })
       && (builtins.tryEval (u.programs.${name}.enable or false)).value == true
     ) (lib.attrNames options.programs);
-    launchd = lib.mapAttrs (_: a: try (norm (builtins.toJSON a.config))) (
-      u.launchd.agents or { }
-    );
+    launchd = lib.mapAttrs (
+      _: a:
+      a.config
+      |> builtins.toJSON
+      |> norm
+      |> try
+    ) (u.launchd.agents or { });
     inherit (u.home) stateVersion;
   };
 
@@ -85,10 +99,11 @@ let
       c.home-manager.users or { }
     );
     services = try (
-      lib.mapAttrs (
+      (c.systemd.services or { })
+      |> lib.mapAttrs (
         _: s:
         norm (builtins.toJSON (s.serviceConfig or { } // { script = s.script or ""; }))
-      ) (c.systemd.services or { })
+      )
     );
     launchd = try (
       lib.mapAttrs (_: a: norm (builtins.toJSON a.serviceConfig)) (
@@ -99,7 +114,7 @@ let
       )
     );
     activation = try (
-      lib.mapAttrs (_: a: norm (a.text or "")) c.system.activationScripts
+      c.system.activationScripts |> lib.mapAttrs (_: a: norm (a.text or ""))
     );
     homebrew =
       if c ? homebrew then
@@ -110,9 +125,10 @@ let
       else
         null;
     env = try (
-      lib.mapAttrs (
+      c.environment.variables
+      |> lib.mapAttrs (
         _: v: norm (if builtins.isList v then lib.concatStringsSep ":" v else v)
-      ) c.environment.variables
+      )
     );
     profiles = try (map norm c.environment.profiles);
     shellInit = try (
@@ -123,12 +139,11 @@ let
       ]
     );
     nixSettings = try (
-      lib.mapAttrs (_: v: norm (builtins.toJSON v)) c.nix.settings
+      c.nix.settings |> lib.mapAttrs (_: v: norm (builtins.toJSON v))
     );
     determinateSettings = try (
-      lib.mapAttrs (_: v: norm (builtins.toJSON v)) (
-        c.determinateNix.customSettings or { }
-      )
+      (c.determinateNix.customSettings or { })
+      |> lib.mapAttrs (_: v: norm (builtins.toJSON v))
     );
     inherit (c.system) stateVersion;
   };

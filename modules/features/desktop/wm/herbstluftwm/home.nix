@@ -10,9 +10,9 @@ let
   inherit (lib.types) attrsOf enum str;
   inherit (lib)
     mkMerge
+    imap1
     listToAttrs
-    elemAt
-    length
+    nameValuePair
     range
     ;
   inherit (cfg.keys) super;
@@ -35,6 +35,13 @@ in
     xsession.windowManager.herbstluftwm =
       let
         tags = map toString (range 1 9);
+        bindTags =
+          prefix: verb:
+          tags
+          |> imap1 (
+            i: tag: nameValuePair "${super}-${prefix}${toString i}" "${verb} ${tag}"
+          )
+          |> listToAttrs;
       in
       {
         enable = true;
@@ -56,30 +63,8 @@ in
             "${super}-l" = "focus right";
             "${super}-Shift-q" = "close";
           }
-          (listToAttrs (
-            map (
-              i:
-              let
-                tag = elemAt tags (i - 1);
-              in
-              {
-                name = "${super}-${toString i}";
-                value = "use ${tag}";
-              }
-            ) (range 1 (length tags))
-          ))
-          (listToAttrs (
-            map (
-              i:
-              let
-                tag = elemAt tags (i - 1);
-              in
-              {
-                name = "${super}-Shift-${toString i}";
-                value = "move ${tag}";
-              }
-            ) (range 1 (length tags))
-          ))
+          (bindTags "" "use")
+          (bindTags "Shift-" "move")
         ];
 
         mousebinds = {

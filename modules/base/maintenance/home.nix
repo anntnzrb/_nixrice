@@ -19,8 +19,9 @@ let
   runner = pkgs.writeShellScript "maintenance-runner" ''
     set -u
     failed=0
-    ${lib.concatStringsSep "\n" (
-      map (name: ''
+    ${
+      sortedTaskNames
+      |> map (name: ''
         echo "maintenance: [${name}] running..."
         if ${lib.escapeShellArgs cfg.tasks.${name}.command}; then
           echo "maintenance: [${name}] ok"
@@ -28,8 +29,9 @@ let
           echo "maintenance: [${name}] failed (exit $?)" >&2
           failed=1
         fi
-      '') sortedTaskNames
-    )}
+      '')
+      |> lib.concatStringsSep "\n"
+    }
     exit "$failed"
   '';
 in

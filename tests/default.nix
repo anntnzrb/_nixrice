@@ -381,8 +381,9 @@ let
     lib.optional (lib.sort lib.lessThan expected != lib.sort lib.lessThan actual)
       "admins: sops/users/${identity.user} keys are not identity.keys.adminAge plus every admin machine's admin-age key; run `just admins`";
 
-  layout = lib.concatLists (
-    lib.mapAttrsToList (
+  layout =
+    self.clan.inventory.machines
+    |> lib.mapAttrsToList (
       name: machine:
       let
         entries = builtins.readDir (self + "/machines/${name}");
@@ -411,8 +412,8 @@ let
       lib.mapAttrsToList (what: _: "layout: machines/${name} ${what}") (
         lib.filterAttrs (_: bad: bad) problems
       )
-    ) self.clan.inventory.machines
-  );
+    )
+    |> lib.concatLists;
 
   access =
     name: config:
@@ -442,9 +443,9 @@ let
           }
       );
     in
-    lib.mapAttrsToList (what: _: "fleet: ${name}: ${what}") (
-      lib.filterAttrs (_: ok: !ok) checks
-    );
+    checks
+    |> lib.filterAttrs (_: ok: !ok)
+    |> lib.mapAttrsToList (what: _: "fleet: ${name}: ${what}");
 in
 map (
   t:
@@ -453,8 +454,8 @@ map (
 ++ admins
 ++ layout
 ++ import ./fingerprint.nix { inherit lib self; }
-++ lib.concatLists (
-  lib.mapAttrsToList (name: c: access name c.config) (
-    self.nixosConfigurations // self.darwinConfigurations
-  )
+++ (
+  self.nixosConfigurations // self.darwinConfigurations
+  |> lib.mapAttrsToList (name: c: access name c.config)
+  |> lib.concatLists
 )

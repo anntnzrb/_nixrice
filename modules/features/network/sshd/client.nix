@@ -10,17 +10,20 @@ let
 
   cfg = config.liberion.network.sshd;
   userName = lib.liberion.identity.user;
-  remoteHostsCfg = lib.concatStringsSep "\n" (
-    lib.mapAttrsToList (name: machine: ''
-      Host ${name}
-        Hostname ${name}.${settings.domain}
-        User ${userName}
-        ForwardAgent yes
-        ${lib.optionalString (
-          machine.machineClass == "nixos"
-        ) "Port ${toString cfg.port}\n"}
-    '') (lib.liberion.fleetPeers machines settings.machine.name)
-  );
+  remoteHostsCfg =
+    lib.liberion.fleetPeers machines settings.machine.name
+    |> lib.mapAttrsToList (
+      name: machine: ''
+        Host ${name}
+          Hostname ${name}.${settings.domain}
+          User ${userName}
+          ForwardAgent yes
+          ${lib.optionalString (
+            machine.machineClass == "nixos"
+          ) "Port ${toString cfg.port}\n"}
+      ''
+    )
+    |> lib.concatStringsSep "\n";
 in
 {
   programs.ssh = {

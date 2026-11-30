@@ -9,6 +9,7 @@ in
         experimental-features = [
           "nix-command"
           "flakes"
+          "pipe-operators"
         ];
         substituters = lib.attrNames cfg.caches;
         trusted-public-keys = lib.attrValues cfg.caches;

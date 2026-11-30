@@ -11,17 +11,18 @@ in
   meta.domain = "trex-gamut.ts.net";
 
   machines =
-    lib.mapAttrs
-      (
-        name: _:
-        let
-          machine = config.inventory.machines.${name};
-        in
-        liberion.machineModule machine.machineClass machine.tags (
-          ./machines + "/${name}/home.nix"
-        )
+    ./machines
+    |> builtins.readDir
+    |> lib.filterAttrs (_: kind: kind == "directory")
+    |> lib.mapAttrs (
+      name: _:
+      let
+        machine = config.inventory.machines.${name};
+      in
+      liberion.machineModule machine.machineClass machine.tags (
+        ./machines + "/${name}/home.nix"
       )
-      (lib.filterAttrs (_: kind: kind == "directory") (builtins.readDir ./machines));
+    );
 
   inventory.machines = {
     oulu = {

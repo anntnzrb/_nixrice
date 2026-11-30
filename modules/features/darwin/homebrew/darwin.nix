@@ -26,13 +26,18 @@ let
 
   apps = lib.unique cfg.apps;
   pick =
-    table: map (app: table.${app}) (builtins.filter (app: table ? ${app}) apps);
-  tapOf = cask: lib.concatStringsSep "/" (lib.take 2 (lib.splitString "/" cask));
-  taps = lib.unique (
-    map tapOf (
-      builtins.filter (cask: lib.length (lib.splitString "/" cask) == 3) (pick casks)
-    )
-  );
+    table: apps |> builtins.filter (app: table ? ${app}) |> map (app: table.${app});
+  tapOf =
+    cask:
+    cask
+    |> lib.splitString "/"
+    |> lib.take 2
+    |> lib.concatStringsSep "/";
+  taps =
+    pick casks
+    |> builtins.filter (cask: lib.length (lib.splitString "/" cask) == 3)
+    |> map tapOf
+    |> lib.unique;
 
   brewPrefix = config.homebrew.prefix;
   brewRepo = "${

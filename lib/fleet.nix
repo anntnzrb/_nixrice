@@ -10,24 +10,25 @@ let
 
   fleetPeers =
     machines: self:
-    lib.filterAttrs (_: machine: !(isArchived machine)) (
-      removeAttrs machines [ self ]
-    );
+    removeAttrs machines [ self ]
+    |> lib.filterAttrs (_: machine: !(isArchived machine));
 
   varValue =
     path:
     let
       file = root + "/vars/${path}/value";
     in
-    if builtins.pathExists file then lib.trim (builtins.readFile file) else null;
+    if builtins.pathExists file then
+      file |> builtins.readFile |> lib.trim
+    else
+      null;
 
   adminValues =
     machines: file:
-    lib.filter (value: value != null) (
-      lib.mapAttrsToList (name: _: varValue "per-machine/${name}/${file}") (
-        lib.filterAttrs (_: isAdmin) machines
-      )
-    );
+    machines
+    |> lib.filterAttrs (_: isAdmin)
+    |> lib.mapAttrsToList (name: _: varValue "per-machine/${name}/${file}")
+    |> lib.filter (value: value != null);
 
   adminAgeKeys =
     machines:

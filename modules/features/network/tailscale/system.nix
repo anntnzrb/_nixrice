@@ -24,7 +24,12 @@ in
   config.assertions = [
     {
       assertion =
-        lib.length (lib.unique (map (m: m.port) exposures)) == lib.length exposures;
+        (
+          exposures
+          |> map (m: m.port)
+          |> lib.unique
+          |> lib.length
+        ) == lib.length exposures;
       message = "Tailscale exposure mappings must own distinct HTTPS ports.";
     }
     {

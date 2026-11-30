@@ -77,7 +77,7 @@ let
 
   restartFor = domain: lib.optional (domain == "com.apple.dock") "Dock";
 
-  keysOf = attrs: lib.attrNames (lib.filterAttrs (_: v: v != null) attrs);
+  keysOf = attrs: attrs |> lib.filterAttrs (_: v: v != null) |> lib.attrNames;
 
   ownDomain =
     scope: currentHost: domain: attrs:
@@ -96,16 +96,16 @@ let
 
   ownTable =
     scope: table:
-    lib.concatLists (
-      lib.mapAttrsToList (
-        name: domains:
-        lib.concatMap (d: ownDomain scope false d (scopeAttrs name)) domains
-      ) table
-    );
+    table
+    |> lib.mapAttrsToList (
+      name: domains:
+      lib.concatMap (d: ownDomain scope false d (scopeAttrs name)) domains
+    )
+    |> lib.concatLists;
 
   ownCustom =
     scope: currentHost: domains:
-    lib.concatLists (lib.mapAttrsToList (ownDomain scope currentHost) domains);
+    domains |> lib.mapAttrsToList (ownDomain scope currentHost) |> lib.concatLists;
 
   withId =
     kind: entry:
@@ -161,15 +161,13 @@ let
   );
 
   manifest = pkgs.writeText "liberion-owned.json" (
-    builtins.toJSON (
-      lib.unique (
-        defaultsEntries
-        ++ fileEntries
-        ++ privacyEntries
-        ++ launchdDisabledEntries
-        ++ shellEntries
-      )
-    )
+    defaultsEntries
+    ++ fileEntries
+    ++ privacyEntries
+    ++ launchdDisabledEntries
+    ++ shellEntries
+    |> lib.unique
+    |> builtins.toJSON
   );
 
   reconcile = pkgs.writeShellApplication {
@@ -193,15 +191,16 @@ let
       + builtins.readFile ./reconcile.sh;
   };
 
-  hostWrites = lib.concatLists (
-    lib.mapAttrsToList (
+  hostWrites =
+    cfg.defaults.currentHost
+    |> lib.mapAttrsToList (
       domain: settings:
       lib.liberion.darwin.writeDefaults user {
         inherit domain settings;
         currentHost = true;
       }
-    ) cfg.defaults.currentHost
-  );
+    )
+    |> lib.concatLists;
 
   plistValue =
     with types;

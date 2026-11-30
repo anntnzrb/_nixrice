@@ -12,14 +12,15 @@ let
 
   cfg = config.liberion.desktop.skhd;
 
-  keybindingsStr = concatStringsSep "\n" (
-    lib.mapAttrsToList (
+  keybindingsStr =
+    cfg.keybindings
+    |> lib.mapAttrsToList (
       hotkey: command:
       lib.optionalString (command != null) ''
         ${hotkey} : ${command}
       ''
-    ) cfg.keybindings
-  );
+    )
+    |> concatStringsSep "\n";
 
   skhdConfig = concatStringsSep "\n" [ keybindingsStr ];
 in

@@ -48,13 +48,17 @@ in
         "super+n=new_window"
         "super+t=new_tab"
       ]
-      ++ lib.concatMap (
-        n:
-        map (key: "super+${key}${n}=goto_tab:${n}") [
-          "digit_"
-          ""
-        ]
-      ) (map toString (lib.range 1 8))
+      ++ (
+        lib.range 1 8
+        |> map toString
+        |> lib.concatMap (
+          n:
+          map (key: "super+${key}${n}=goto_tab:${n}") [
+            "digit_"
+            ""
+          ]
+        )
+      )
       ++ [
         "super+q=quit"
         "super+w=close_surface"

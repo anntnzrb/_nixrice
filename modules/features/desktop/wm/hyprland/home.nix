@@ -92,10 +92,14 @@ in
         };
 
         bind =
-          lib.concatMap (ws: [
-            "$mod, ${ws}, workspace, ${ws}"
-            "$mod SHIFT, ${ws}, movetoworkspace, ${ws}"
-          ]) (map toString (lib.range 1 9))
+          (
+            lib.range 1 9
+            |> map toString
+            |> lib.concatMap (ws: [
+              "$mod, ${ws}, workspace, ${ws}"
+              "$mod SHIFT, ${ws}, movetoworkspace, ${ws}"
+            ])
+          )
           ++ [
             "$mod SHIFT, Q, killactive,"
             "$mod ALT, Q, exit,"

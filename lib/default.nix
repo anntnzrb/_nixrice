@@ -37,5 +37,6 @@ import ./services.nix { inherit lib root; }
 
   darwin = import ./darwin.nix { inherit lib; };
 
-  xorg.mkAutostartScript = xs: lib.concatStringsSep "\n" (map (x: x + " &") xs);
+  xorg.mkAutostartScript =
+    xs: xs |> map (x: x + " &") |> lib.concatStringsSep "\n";
 }

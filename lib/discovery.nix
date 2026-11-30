@@ -17,15 +17,17 @@ let
         in
         !(lib.hasInfix "/_" rel)
         && builtins.elem (baseNameOf rel) (map (c: "${c}.nix") classes);
-      byDir = lib.groupBy (path: toString (dirOf path)) (
-        builtins.filter isClassFile (lib.filesystem.listFilesRecursive root)
-      );
+      byDir =
+        root
+        |> lib.filesystem.listFilesRecursive
+        |> builtins.filter isClassFile
+        |> lib.groupBy (path: toString (dirOf path));
       named = lib.mapAttrs' (
         dir: paths:
         lib.nameValuePair (baseNameOf dir) (
-          lib.listToAttrs (
-            map (p: lib.nameValuePair (lib.removeSuffix ".nix" (baseNameOf p)) p) paths
-          )
+          paths
+          |> map (p: lib.nameValuePair (lib.removeSuffix ".nix" (baseNameOf p)) p)
+          |> lib.listToAttrs
         )
       ) byDir;
     in

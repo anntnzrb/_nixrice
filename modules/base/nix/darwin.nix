@@ -15,6 +15,7 @@ in
 
     determinateNix = {
       customSettings = {
+        extra-experimental-features = [ "pipe-operators" ];
         extra-substituters = lib.attrNames cfg.caches;
         trusted-substituters = lib.attrNames cfg.caches;
         extra-trusted-public-keys = lib.attrValues cfg.caches;

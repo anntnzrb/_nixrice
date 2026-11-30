@@ -23,6 +23,7 @@ fi
 
 if [ ! -e "${nix_sh}" ]; then
     bin/nix-install.sh \
+        --extra-conf "extra-experimental-features = pipe-operators" \
         --extra-conf "extra-substituters = https://anntnzrb.cachix.org" \
         --extra-conf "extra-trusted-public-keys = anntnzrb.cachix.org-1:hG29RyjX45a9q1nZqdvOJUQ6nRDG/Jj4yt2d1dpWCgE="
 fi
