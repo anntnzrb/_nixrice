@@ -280,6 +280,49 @@ let
       ++ extraArgs;
     } args;
 
+  # A scheduled job that deep-merges the `declared` attrset into the mutable
+  # JSON file at `target` (lib/merge_settings.py). Keys the declaration does
+  # not set survive. `reload` is a command line run only when the file changes.
+  mergeSettingsJob =
+    {
+      declared,
+      description,
+      name,
+      reload ? null,
+      schedule ? 900,
+      startup ? 300,
+      target,
+    }:
+    { pkgs, ... }@args:
+    let
+      json = pkgs.formats.json { };
+      mergeSettings = lib.getExe (
+        pythonScript pkgs {
+          name = "merge-settings";
+          script = root + "/lib/merge_settings.py";
+        }
+      );
+    in
+    userJob {
+      inherit
+        name
+        description
+        schedule
+        startup
+        ;
+      command = [
+        mergeSettings
+        "--declared"
+        "${json.generate "${name}-declared.json" declared}"
+        "--target"
+        target
+      ]
+      ++ lib.optionals (reload != null) [
+        "--reload"
+        reload
+      ];
+    } args;
+
   zshInit =
     pkgs: name: command:
     pkgs.runCommand "${name}-zsh-init" { } ''
@@ -334,6 +377,7 @@ in
     userJob
     userService
     idleRestartJob
+    mergeSettingsJob
     zshInit
     gitCheckout
     ;

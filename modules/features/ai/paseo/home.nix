@@ -6,9 +6,11 @@
   ...
 }:
 let
+  inherit (config.home) homeDirectory;
   cfg = config.liberion.ai.paseo;
+  json = pkgs.formats.json { };
   port = toString (import ./port.nix);
-  wrapper = "${config.home.homeDirectory}/.local/bin/paseo";
+  wrapper = "${homeDirectory}/.local/bin/paseo";
 in
 {
   imports = [
@@ -37,9 +39,19 @@ in
       kind = "paseo";
       inherit wrapper;
     })
+    (lib.liberion.mergeSettingsJob {
+      name = "paseo-sync";
+      description = "Apply declared settings to the Paseo daemon configuration";
+      target = "${homeDirectory}/.paseo/config.json";
+      reload = "${wrapper} daemon reload";
+      declared = cfg.settings;
+    })
   ];
 
-  options.liberion.ai.paseo.autostart = lib.liberion.module.mkOptEnabled';
+  options.liberion.ai.paseo = {
+    autostart = lib.liberion.module.mkOptEnabled';
+    settings = lib.liberion.module.mkOpt' json.type { };
+  };
 
   config = lib.mkIf (!cfg.autostart) {
     assertions = [
