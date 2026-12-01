@@ -1,1 +1,6 @@
-{ inputs, ... }: { imports = with inputs.self.nixosModules; [ t3 ]; }
+{ inputs, ... }: {
+  imports = with inputs.self.nixosModules; [
+    paseo
+    t3
+  ];
+}
