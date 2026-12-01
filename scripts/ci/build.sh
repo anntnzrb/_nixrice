@@ -3,7 +3,7 @@
 set -eu
 
 here="$(cd "$(dirname "$0")" && pwd)"
-flake="path:${PWD}"
+flake="git+file://${PWD}"
 
 if test "$#" -eq 0; then
     attrs="$(nix eval --impure --raw --expr "builtins.concatStringsSep \" \" (map (t: t.attr) (builtins.filter (t: t.system == builtins.currentSystem) (import ${here}/targets.nix { flake = \"${flake}\"; })))")"
