@@ -1,7 +1,11 @@
 { lib, ... }: {
   _class = "clan.service";
-  manifest.name = "remote-builders";
-  manifest.description = "x86_64-linux remote Nix builders for the fleet's Macs";
+  manifest = {
+    name = "remote-builders";
+    description = "x86_64-linux remote Nix builders for the fleet's Macs";
+    categories = [ "Development" ];
+    readme = builtins.readFile ./README.md;
+  };
 
   roles.builder = {
     description = "Accepts remote builds from the owner over ssh-ng";
