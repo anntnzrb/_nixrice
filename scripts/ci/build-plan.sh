@@ -5,7 +5,7 @@ set -eu
 here="$(cd "$(dirname "$0")" && pwd)"
 
 targets="$(nix eval --impure --json \
-    --expr "import ${here}/targets.nix { flake = \"git+file://${PWD}\"; }" 2>/dev/null)"
+    --expr "import ${here}/targets.nix { flake = \"git+file://${PWD}\"; }")"
 
 missing="$(printf '%s\n' "${targets}" | "${here}/uncached.sh")"
 printf '%s\n' "${missing}" \
