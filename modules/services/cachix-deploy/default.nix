@@ -1,7 +1,11 @@
 { lib, ... }: {
   _class = "clan.service";
-  manifest.name = "cachix-deploy";
-  manifest.description = "Cachix Deploy agents that activate systems CI already built and cached";
+  manifest = {
+    name = "cachix-deploy";
+    description = "Cachix Deploy agents that activate systems CI already built and cached";
+    categories = [ "System" ];
+    readme = builtins.readFile ./README.md;
+  };
 
   roles.agent = {
     description = "Runs a Cachix Deploy agent named after the machine";
