@@ -166,6 +166,7 @@ def run(
             "HOME": str(home.parent),
             "T3CODE_HOME": str(home),
             "PATH": path,
+            "PYTHONPATH": str(Path(__file__).parents[5] / "lib"),
         },
         capture_output=True,
         text=True,

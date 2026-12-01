@@ -41,6 +41,7 @@ let
       lib.liberion.pythonScript pkgs {
         name = "t3ctl";
         script = ./cli.py;
+        deps = [ (inputs.self + "/lib/merge_settings.py") ];
       }
     ))
   ];

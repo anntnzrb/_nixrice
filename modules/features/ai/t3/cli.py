@@ -9,18 +9,18 @@ runtimes while preserving runtimes still in use and one rollback runtime.
 from __future__ import annotations
 
 import argparse
-import json
 import os
 import shutil
 import sqlite3
 import subprocess
 import sys
-import tempfile
 import urllib.request
 from contextlib import closing
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
+
+import merge_settings
 
 if TYPE_CHECKING:
     from http.client import HTTPResponse
@@ -77,44 +77,13 @@ def say(message: str) -> None:
     _ = sys.stdout.flush()
 
 
-def parse_json(raw: str | bytes) -> Json:
-    """Decode JSON text; the result is untrusted until narrowed by the caller.
-
-    Returns:
-        The decoded value.
-    """
-    return cast("Json", json.loads(raw))
-
-
-def load_object(path: Path) -> JsonObject | None:
-    """Read a JSON object.
-
-    Returns:
-        The object, or None when the file is missing or not an object.
-    """
-    try:
-        data = parse_json(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
-    return data if isinstance(data, dict) else None
-
-
-def write_object(path: Path, data: JsonObject) -> None:
-    """Replace a JSON file atomically."""
-    fd, tmp = tempfile.mkstemp(dir=path.parent, suffix=".json")
-    with os.fdopen(fd, "w", encoding="utf-8") as handle:
-        json.dump(data, handle, indent=2)
-        _ = handle.write("\n")
-    _ = Path(tmp).replace(path)
-
-
 def installed_binary(ctx: Context) -> Path | None:
     """Find the executable of the runtime the service currently runs.
 
     Returns:
         The executable path, or None when no runtime is active.
     """
-    state = load_object(ctx.runtime / "service-state.json") or {}
+    state = merge_settings.load_object(ctx.runtime / "service-state.json") or {}
     version = state.get("activeVersion")
     if not isinstance(version, str) or not version:
         return None
@@ -141,16 +110,6 @@ def busy_threads(ctx: Context) -> int:
     return row[0] if row else 0
 
 
-def merge(base: JsonObject, overlay: JsonObject) -> None:
-    """Deep-merge overlay into base; overlay leaves win."""
-    for key, value in overlay.items():
-        current = base.get(key)
-        if isinstance(value, dict) and isinstance(current, dict):
-            merge(current, value)
-        else:
-            base[key] = value
-
-
 def gateway_models(gateway: str) -> list[Json] | None:
     """List non-Anthropic gateway models as Claude custom models.
 
@@ -166,7 +125,7 @@ def gateway_models(gateway: str) -> list[Json] | None:
             "HTTPResponse",
             urllib.request.urlopen(request, timeout=10),  # noqa: S310 - fixed tailnet gateway
         ) as response:
-            payload = parse_json(response.read())
+            payload = merge_settings.parse_json(response.read())
     except (OSError, ValueError):
         return None
     data = payload.get("data") if isinstance(payload, dict) else None
@@ -185,76 +144,43 @@ def gateway_models(gateway: str) -> list[Json] | None:
     return models
 
 
-def refresh_claude_models(live: JsonObject, gateway: str) -> bool:
-    """Replace Claude's custom models with the gateway catalog.
-
-    Returns:
-        True if the models changed.
-    """
+def refresh_claude_models(path: Path, gateway: str) -> None:
+    """Replace Claude's custom models in the settings file with the catalog."""
+    live = merge_settings.load_object(path) or {}
     instances = live.get("providerInstances")
     instance = instances.get(CLAUDE_INSTANCE) if isinstance(instances, dict) else None
     if not isinstance(instance, dict) or not instance.get("enabled"):
-        return False
+        return
     models = gateway_models(gateway)
     if models is None:
         say("gateway catalog unreachable; Claude models unchanged")
-        return False
+        return
     config = instance.get("config")
     if not isinstance(config, dict):
         config = {}
         instance["config"] = config
     if config.get("customModels") == models:
-        return False
+        return
     config["customModels"] = models
     say(f"Claude custom models -> {len(models)} gateway models")
-    return True
+    merge_settings.write_object(path, live)
 
 
-def apply_settings(ctx: Context) -> bool:
+def apply_settings(ctx: Context) -> None:
     """Merge declared settings into the server and desktop client files.
 
     Keys the declaration does not set, including ones changed from a client,
     survive. The server reloads its file while running; desktop clients read
     theirs when they open.
-
-    Returns:
-        True if either file changed.
-
-    Raises:
-        SystemExit: A settings file is not a JSON object.
     """
-    changed = False
-    for filename, source in (
-        ("settings.json", ctx.settings),
-        ("client-settings.json", ctx.settings.with_name("client-settings.json")),
-    ):
-        target = ctx.userdata / filename
-        declared = load_object(source)
-        if declared is None:
-            msg = f"{source} is not a JSON object"
-            raise SystemExit(msg)
-        live = load_object(target) if target.exists() else {}
-        if live is None:
-            msg = f"{target} is not a JSON object"
-            raise SystemExit(msg)
-        before = json.dumps(live, sort_keys=True)
-        settings = live
-        if filename == "client-settings.json" and "settings" in live:
-            stored = live["settings"]
-            if not isinstance(stored, dict):
-                msg = f"{target}: settings is not a JSON object"
-                raise SystemExit(msg)
-            settings = stored
-        merge(settings, declared)
-        if filename == "settings.json":
-            _ = refresh_claude_models(settings, ctx.gateway)
-        if json.dumps(live, sort_keys=True) == before:
-            continue
-        target.parent.mkdir(parents=True, exist_ok=True)
-        write_object(target, live)
-        say(f"applied settings to {target}")
-        changed = True
-    return changed
+    server = ctx.userdata / "settings.json"
+    _ = merge_settings.apply(ctx.settings, server)
+    refresh_claude_models(server, ctx.gateway)
+    _ = merge_settings.apply(
+        ctx.settings.with_name("client-settings.json"),
+        ctx.userdata / "client-settings.json",
+        into_key="settings",
+    )
 
 
 def run(argv: list[str], *, unattended: bool = False) -> int:
@@ -277,7 +203,7 @@ def bootstrap(ctx: Context) -> int:
     """
     if run([ctx.npx, "-y", f"t3@{ctx.channel}", "service", "install"]) != 0:
         return 1
-    _ = apply_settings(ctx)
+    apply_settings(ctx)
     binary = installed_binary(ctx)
     return run([str(binary), "service", "restart"]) if binary else 1
 
@@ -293,7 +219,7 @@ def update(ctx: Context) -> int:
         say("not installed; bootstrapping")
         result = bootstrap(ctx)
         return stabilize(ctx) if sys.platform == "darwin" and result == 0 else result
-    _ = apply_settings(ctx)
+    apply_settings(ctx)
     try:
         busy = busy_threads(ctx)
     except sqlite3.Error as error:
@@ -376,7 +302,7 @@ def start_stable(ctx: Context, domain: str, label: str) -> None:
     (ctx.runtime / "stable.enabled").touch()
     restart = ctx.runtime / "stable.restart"
     if running:
-        state = load_object(ctx.runtime / "service-state.json") or {}
+        state = merge_settings.load_object(ctx.runtime / "service-state.json") or {}
         pending = runtime_marker(ctx.runtime / ".restart-pending").strip()
         if restart.exists() or pending == state.get("activeVersion"):
             _ = launchctl("kickstart", "-k", label)
@@ -446,7 +372,7 @@ def sync(ctx: Context) -> int:
     if installed_binary(ctx) is None:
         say("not installed yet; nothing to sync")
         return 0
-    _ = apply_settings(ctx)
+    apply_settings(ctx)
     return 0
 
 
@@ -506,7 +432,7 @@ def prune(ctx: Context) -> int:
     Returns:
         The exit status.
     """
-    state = load_object(ctx.runtime / "service-state.json") or {}
+    state = merge_settings.load_object(ctx.runtime / "service-state.json") or {}
     version = state.get("activeVersion")
     if not isinstance(version, str) or not version:
         say("no active runtime; nothing to prune")

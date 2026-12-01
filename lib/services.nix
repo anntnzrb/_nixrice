@@ -36,6 +36,7 @@ let
   pythonScript =
     pkgs:
     {
+      deps ? [ ],
       libraries ? _: [ ],
       name,
       script,
@@ -47,6 +48,10 @@ let
         sed '1{/^#!/d}' ${script}
       } > $out/bin/${name}
       chmod +x $out/bin/${name}
+      ${lib.concatMapStringsSep "
+" (
+        dep: "cp ${dep} $out/bin/${baseNameOf dep}"
+      ) deps}
     '';
 
   # launchd opens StandardOutPath eagerly, so its directory must exist first.
