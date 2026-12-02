@@ -1,6 +1,7 @@
 {
   flake,
   name ? null,
+  part ? null,
   target ? null,
 }:
 let
@@ -62,7 +63,15 @@ let
     home-probe = home probe;
     home-darwin-probe = home darwinProbe;
   };
-  names = t: lib.attrNames (removeAttrs t.modules [ "default" ]);
+  names =
+    t:
+    let
+      all = lib.attrNames (removeAttrs t.modules [ "default" ]);
+    in
+    if part == null then
+      all
+    else
+      lib.concatLists (lib.imap0 (i: n: lib.optional (lib.mod i 2 == part) n) all);
   evalTarget =
     t: name:
     (t.sys.extendModules { modules = [ (t.wrap t.modules.${name}) ]; })

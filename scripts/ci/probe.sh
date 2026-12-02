@@ -3,15 +3,18 @@
 set -eu
 
 target="${2:-}"
-if [ -n "${target}" ]; then
-    case "${target}" in
-        nixos-probe | darwin-probe | home-probe | home-darwin-probe) ;;
-        *)
-            printf 'unknown probe target: %s\n' "${target}" >&2
-            exit 2
-            ;;
-    esac
-fi
+part=null
+case "${target}" in
+    '' | nixos-probe | darwin-probe | home-probe | home-darwin-probe) ;;
+    home-probe/[01] | home-darwin-probe/[01])
+        part="${target##*/}"
+        target="${target%/*}"
+        ;;
+    *)
+        printf 'unknown probe target: %s\n' "${target}" >&2
+        exit 2
+        ;;
+esac
 
 flake="path:$(cd "${1:-.}" && pwd -P)"
 probes="$(cd "$(dirname "$0")" && pwd)/probes.nix"
@@ -30,7 +33,7 @@ eval_jobs() {
 expr="import ${probes} { flake = \"${flake}\"; }"
 if [ -n "${target}" ]; then
     target_expr="$(jq -n --arg target "${target}" '$target')"
-    expr="import ${probes} { flake = \"${flake}\"; target = ${target_expr}; }"
+    expr="import ${probes} { flake = \"${flake}\"; target = ${target_expr}; part = ${part}; }"
 fi
 
 out="$(eval_jobs \

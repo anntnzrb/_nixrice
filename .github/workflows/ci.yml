@@ -44,8 +44,10 @@ jobs:
         target:
           - nixos-probe
           - darwin-probe
-          - home-probe
-          - home-darwin-probe
+          - home-probe/0
+          - home-probe/1
+          - home-darwin-probe/0
+          - home-darwin-probe/1
     steps:
       - uses: actions/checkout@v7
         with:
