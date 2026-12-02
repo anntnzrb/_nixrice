@@ -441,11 +441,12 @@ Deploys are supervised: the owner agrees, agents may execute.
   generate secrets with `clan vars generate <machine>`, never by hand
 
 ### CI (`.github/workflows/`)
-- `ci.yml`: `just check` (Linux; it evaluates darwin too), four target-based
-  probe shards, and on PRs the `just report` summary against the base branch.
+- `ci.yml`: `just check` (Linux; it evaluates darwin too), target-based probe
+  shards (Home Manager targets alternate sorted module names between two jobs),
+  and on PRs the `just report` summary against the base branch.
   Each shard compares its output against the matching subset of
   `tests/probe-errors.txt`; the required `probes` gate succeeds only when all
-  four shards succeed. Pushes that only touch docs (`**/*.md`, `docs/`,
+  shards succeed. Pushes that only touch docs (`**/*.md`, `docs/`,
   `COPYING`) skip it; PRs always run it because the `dev` ruleset requires
   `check`, `probes` and `builds`, and a path-filtered required check never
   reports and blocks merge

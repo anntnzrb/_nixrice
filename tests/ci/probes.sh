@@ -177,6 +177,14 @@ assert_files_equal "${tmp}/all" "${tmp}/concatenated"
 assert_log_has 'workers=7'
 assert_log_has 'memory=1234'
 
+for target in home-probe home-darwin-probe; do
+    for part in 0 1; do
+        "${root}/scripts/ci/check-probes.sh" "${root}" "${target}/${part}" >/dev/null
+        grep -F "target = \"${target}\"; part = ${part};" "${MOCK_LOG}" >/dev/null \
+            || fail "probe did not select ${target}/${part}"
+    done
+done
+
 "${root}/scripts/ci/check-probes.sh" "${root}" home-probe >"${tmp}/check-home"
 "${root}/scripts/ci/check-probes.sh" "${root}" home-darwin-probe >"${tmp}/check-home-darwin"
 "${root}/scripts/ci/check-probes.sh" "${root}" >"${tmp}/check-all"
@@ -206,5 +214,7 @@ MOCK_MODE=
 export MOCK_MODE
 assert_failure_without_evaluation "${root}/scripts/ci/probe.sh" "${root}" 'nixos-probe; touch /tmp/probe-target-accepted'
 assert_failure_without_evaluation "${root}/scripts/ci/check-probes.sh" "${root}" 'nixos-probe; touch /tmp/probe-target-accepted'
+assert_failure_without_evaluation "${root}/scripts/ci/check-probes.sh" "${root}" home-probe/2
+assert_failure_without_evaluation "${root}/scripts/ci/check-probes.sh" "${root}" nixos-probe/0
 
 printf '%s\n' 'probe sharding behavioral tests passed'
