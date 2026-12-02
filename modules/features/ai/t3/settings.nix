@@ -53,6 +53,15 @@ in
   };
 
   providerInstances = {
+    acpRegistry_devin = {
+      driver = "acpRegistry";
+      displayName = "Devin";
+      enabled = true;
+      config = {
+        agentId = "devin";
+        commandPath = "devin";
+      };
+    };
     pi = {
       driver = "pi";
       enabled = true;
