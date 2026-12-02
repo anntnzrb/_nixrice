@@ -27,27 +27,13 @@ in
   };
   sourceControlWriterModelSelection = null;
 
-  defaultModelSelection = {
-    instanceId = "codex";
-    model = "gpt-6.1-sol";
-    options = [
-      {
-        id = "reasoningEffort";
-        value = "medium";
-      }
-    ];
-  };
-  # Titles, branch names, and commit messages. T3 runs Pi's background text
-  # with --no-extensions, which drops the cliproxy provider, and it falls back
-  # only when this provider is disabled, not when a call fails. Codex reaches
-  # the gateway through its own config.
   textGenerationModelSelection = {
-    instanceId = "codex";
-    model = "gemini-3.8-flash-high";
+    instanceId = "opencode";
+    model = "opencode/deepseek-v4.1-flash-free";
     options = [
       {
-        id = "reasoningEffort";
-        value = "medium";
+        id = "variant";
+        value = "high";
       }
     ];
   };
