@@ -27,15 +27,15 @@ in
   };
   sourceControlWriterModelSelection = null;
 
-  # Free through the gateway's Antigravity quota; the opencode free tier is
-  # rate-limited hard enough that branch naming kept failing. Hydrogen pins
-  # its reasoning effort in the slug.
   textGenerationModelSelection = {
     instanceId = "opencode";
     model = "cliproxy/gemini-4-hydrogen-high";
-    # Empty on purpose: the merge can only overwrite, so this clears the
-    # reasoning effort the deepseek model wanted and hydrogen does not use.
-    options = [ ];
+    options = [
+      {
+        id = "variant";
+        value = "high";
+      }
+    ];
   };
 
   backgroundActivity = {
