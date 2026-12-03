@@ -27,15 +27,11 @@ in
   };
   sourceControlWriterModelSelection = null;
 
+  # Free through the gateway's Antigravity quota; the opencode free tier is
+  # rate-limited hard enough that branch naming kept failing.
   textGenerationModelSelection = {
     instanceId = "opencode";
-    model = "opencode/deepseek-v4.1-flash-free";
-    options = [
-      {
-        id = "variant";
-        value = "high";
-      }
-    ];
+    model = "cliproxy/gemini-3.1-flash-lite";
   };
 
   backgroundActivity = {
