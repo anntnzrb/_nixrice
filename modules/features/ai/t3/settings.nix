@@ -32,6 +32,9 @@ in
   textGenerationModelSelection = {
     instanceId = "opencode";
     model = "cliproxy/gemini-3.1-flash-lite";
+    # Empty on purpose: the merge can only overwrite, so this clears the
+    # reasoning effort the deepseek model wanted and flash-lite does not use.
+    options = [ ];
   };
 
   backgroundActivity = {
