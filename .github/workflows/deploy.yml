@@ -73,7 +73,7 @@ jobs:
           extra-conf: |
             extra-experimental-features = pipe-operators
 
-      - uses: cachix/cachix-action@v17
+      - uses: cachix/cachix-action@v18
         with:
           name: anntnzrb
           skipPush: true
