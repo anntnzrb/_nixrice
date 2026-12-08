@@ -91,12 +91,9 @@ in
     ];
 
     liberion = {
-      darwin.owned.privacy = [
-        {
-          service = "Accessibility";
-          bundleId = "bobko.aerospace";
-        }
-      ];
+      darwin.owned.privacy =
+        lib.liberion.darwin.ownedPrivacyGrants "bobko.aerospace"
+          [ "Accessibility" ];
     };
 
     launchd.user.agents.aerospace =

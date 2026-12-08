@@ -25,6 +25,12 @@
     liberion.darwin.homebrew.apps = apps;
   };
 
+  ownedPrivacyGrants =
+    bundleId:
+    map (service: {
+      inherit bundleId service;
+    });
+
   gatekeeperApproval =
     apps:
     { pkgs, ... }:

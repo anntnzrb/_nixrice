@@ -5,16 +5,12 @@
     ./launcher-hotkey.nix
   ];
 
-  liberion.darwin.owned.privacy = [
-    {
-      service = "Accessibility";
-      bundleId = "com.abueammar.tinycast";
-    }
-    {
-      service = "SystemPolicyAllFiles";
-      bundleId = "com.abueammar.tinycast";
-    }
-  ];
+  liberion.darwin.owned.privacy =
+    lib.liberion.darwin.ownedPrivacyGrants "com.abueammar.tinycast"
+      [
+        "Accessibility"
+        "SystemPolicyAllFiles"
+      ];
 
   system.defaults.CustomUserPreferences."com.abueammar.tinycast" = {
     "hotkey.togglePalette" = builtins.toJSON {

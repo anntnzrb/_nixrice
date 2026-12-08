@@ -53,6 +53,22 @@ let
     }).config;
 
   libFailures = lib.runTests {
+    testOwnedPrivacyGrants = {
+      expr = lib.liberion.darwin.ownedPrivacyGrants "com.example.app" [
+        "ScreenCapture"
+        "Accessibility"
+      ];
+      expected = [
+        {
+          bundleId = "com.example.app";
+          service = "ScreenCapture";
+        }
+        {
+          bundleId = "com.example.app";
+          service = "Accessibility";
+        }
+      ];
+    };
     testUserServiceDefaults = {
       expr =
         let
