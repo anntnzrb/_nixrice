@@ -17,8 +17,6 @@
 
   nixpkgs.hostPlatform = "aarch64-darwin";
 
-  liberion.desktop.rex-desktop.tailscale = true;
-
   determinateNix.customSettings = {
     max-jobs = 5;
     cores = 4;
