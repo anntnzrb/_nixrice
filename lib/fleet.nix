@@ -44,7 +44,11 @@ in
     adminAgeKeys
     ;
 
-  authorizedKeys = [ identity.keys.admin ] ++ identity.keys.devices;
+  authorizedKeys = [
+    identity.keys.admin
+  ]
+  ++ identity.keys.devices
+  ++ [ identity.keys.rexIPhone ];
 
   tailscaleExpose =
     tailscale: name: mapping:
