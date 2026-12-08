@@ -6,7 +6,7 @@
     essentials
     firefox
     ghostty
-    herdr-desktop
+    rex-desktop
     safari
     stremio
     t3-desktop
@@ -16,6 +16,8 @@
   ];
 
   nixpkgs.hostPlatform = "aarch64-darwin";
+
+  liberion.desktop.rex-desktop.tailscale = true;
 
   determinateNix.customSettings = {
     max-jobs = 5;

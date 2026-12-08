@@ -16,6 +16,7 @@ let
     obs = "obs";
     orbstack = "orbstack";
     paseo = "paseo";
+    rex-app = "rex-app";
     rustdesk = "rustdesk";
     stremio = "stremio";
     t3-code = "t3-code";

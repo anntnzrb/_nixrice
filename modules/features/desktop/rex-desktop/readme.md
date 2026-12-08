@@ -1,0 +1,3 @@
+- Enroll Rex's Tailscale node and pair the iPhone once on each fresh Mac. Leave the node keys and pairing credentials in Rex's runtime state.
+- macOS grants Screen Recording and Full Disk Access interactively. Grant them to the Rex server helper only when using a feature that requires them.
+- Use the declared host label before removing any old entry that you added from the app. Editing or removing a declared host in Rex can mask the declaration with a saved override.

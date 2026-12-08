@@ -3,12 +3,16 @@ registries:
   clan:
     type: git
     url: https://git.clan.lol
+  rex:
+    type: git
+    url: https://pkgs.superlogical.com
 
 updates:
   - package-ecosystem: nix
     directory: /
     registries:
       - clan
+      - rex
     schedule:
       interval: weekly
     groups:

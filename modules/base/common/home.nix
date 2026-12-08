@@ -21,7 +21,6 @@
 
     neovim
     starship
-    herdr
   ]);
 
   programs = {
