@@ -13,14 +13,12 @@ let
   remoteHostsCfg =
     lib.liberion.fleetPeers machines settings.machine.name
     |> lib.mapAttrsToList (
-      name: machine: ''
+      name: _: ''
         Host ${name}
           Hostname ${name}.${settings.domain}
           User ${userName}
           ForwardAgent yes
-          ${lib.optionalString (
-            machine.machineClass == "nixos"
-          ) "Port ${toString cfg.port}\n"}
+          Port ${toString cfg.port}
       ''
     )
     |> lib.concatStringsSep "\n";
