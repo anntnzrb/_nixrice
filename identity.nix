@@ -14,7 +14,6 @@
 
     devices = [
       "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHzBDSIjkAYW57NffyZkkKeFoA2YGqEKR7mzL5pgYYxV anntnzrb@munich"
-      "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDJ9MFsNtW+zNL9F4mSksOYgVdQXbuWZAzmPK8K8dsJ5 herdr-mobile"
     ];
   };
 }
