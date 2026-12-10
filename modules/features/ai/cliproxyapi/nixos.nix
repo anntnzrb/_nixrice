@@ -59,6 +59,7 @@ let
     name = "cliproxyapi-update";
     runtimeInputs = [
       pkgs.coreutils
+      pkgs.iproute2
       pkgs.systemd
       pkgs.util-linux
     ];
@@ -71,6 +72,7 @@ let
       CPA_MODELS_CACHE = modelsCache;
       CPA_RUNTIME_CONFIG = runtimeConfig;
       CPA_SECRETS = secretsFile;
+      CPA_PORT = toString settings.port;
     };
     text = builtins.readFile ./update.sh;
   };
