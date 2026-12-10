@@ -5,6 +5,17 @@ let
     root = ./.;
   };
   inherit (liberion) identity;
+  sshInstance = hostFor: {
+    roles.default = {
+      settings = {
+        inherit (identity) user;
+        port = identity.sshPort;
+      };
+      machines = lib.mapAttrs (name: _: {
+        settings.host = hostFor name;
+      }) config.inventory.machines;
+    };
+  };
 in
 {
   meta.name = "liberion";
@@ -150,27 +161,10 @@ in
       };
     };
 
-    internet.roles.default = {
-      settings = {
-        inherit (identity) user;
-        port = identity.sshPort;
-      };
-      machines = lib.mapAttrs (host: _: {
-        settings = { inherit host; };
-      }) config.inventory.machines;
-    };
+    internet = sshInstance (name: name);
 
-    lan = {
+    lan = (sshInstance (name: "${name}.${liberion.mdnsDomain}")) // {
       module.name = "internet";
-      roles.default = {
-        settings = {
-          inherit (identity) user;
-          port = identity.sshPort;
-        };
-        machines = lib.mapAttrs (name: _: {
-          settings.host = "${name}.${liberion.mdnsDomain}";
-        }) config.inventory.machines;
-      };
     };
   };
 }
