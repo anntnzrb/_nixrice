@@ -5,18 +5,6 @@ let
   home = self.nixosConfigurations.oulu.config.home-manager.users.${user};
   homeOptions =
     self.nixosConfigurations.oulu.options.home-manager.users.valueMeta.attrs.${user}.configuration.options;
-  fingerprint =
-    config:
-    import (self + "/scripts/ci/fingerprint.nix") {
-      flake = self // {
-        nixosConfigurations = { };
-        darwinConfigurations = { };
-        homeConfigurations.oulu = {
-          inherit config;
-          options = homeOptions;
-        };
-      };
-    };
   fingerprintWithOptions =
     config: options:
     import (self + "/scripts/ci/fingerprint.nix") {
@@ -26,6 +14,7 @@ let
         homeConfigurations.oulu = { inherit config options; };
       };
     };
+  fingerprint = config: fingerprintWithOptions config homeOptions;
   before = fingerprint home;
   failures = lib.runTests {
     testReportSkipsObsoleteProgramOptions = {
