@@ -89,7 +89,7 @@ in
       };
       darwinOnly = true;
       autostart = false;
-      keepalive.PathState."${homeDirectory}/.t3/runtime/stable.enabled" = true;
+      launchdKeepalive.PathState."${homeDirectory}/.t3/runtime/stable.enabled" = true;
       launchdProcessType = "Interactive";
       launchdExitTimeout = 90;
     })

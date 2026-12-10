@@ -183,7 +183,8 @@ let
     };
 
   # A long-running user service on Linux and/or Darwin. Autostart and
-  # keepalive are independent; launchd also accepts a PathState policy.
+  # keepalive are independent; `launchdKeepalive` overrides the Darwin
+  # KeepAlive value with a launchd policy attrset (e.g. PathState).
   userService =
     {
       autostart ? true,
@@ -193,6 +194,7 @@ let
       environment ? { },
       keepalive ? true,
       launchdExitTimeout ? null,
+      launchdKeepalive ? null,
       launchdProcessType ? null,
       name,
     }:
@@ -232,7 +234,7 @@ let
           EnvironmentVariables = env;
           WorkingDirectory = home;
           RunAtLoad = autostart;
-          KeepAlive = keepalive;
+          KeepAlive = if launchdKeepalive != null then launchdKeepalive else keepalive;
           ThrottleInterval = 5;
         }
         // lib.optionalAttrs (launchdProcessType != null) {
