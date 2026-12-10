@@ -4,11 +4,23 @@ set -eu
 
 target="${2:-}"
 part=null
+parts="$(cat "$(dirname "$0")/parts.nix")"
 case "${target}" in
     '' | nixos-probe | darwin-probe | home-probe | home-darwin-probe) ;;
-    home-probe/[01] | home-darwin-probe/[01])
+    home-probe/* | home-darwin-probe/*)
         part="${target##*/}"
         target="${target%/*}"
+        case "${part}" in
+            '' | *[!0-9]*)
+                printf 'unknown probe target: %s\n' "${2}" >&2
+                exit 2
+                ;;
+            *) ;;
+        esac
+        if [ "${part}" -ge "${parts}" ]; then
+            printf 'unknown probe target: %s\n' "${2}" >&2
+            exit 2
+        fi
         ;;
     *)
         printf 'unknown probe target: %s\n' "${target}" >&2

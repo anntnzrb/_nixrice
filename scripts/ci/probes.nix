@@ -2,12 +2,14 @@
   flake,
   name ? null,
   part ? null,
+  parts ? null,
   target ? null,
 }:
 let
   f = builtins.getFlake flake;
   inherit (f.inputs.nixpkgs) lib;
   inherit (import "${f}/identity.nix") user;
+  shardCount = if parts != null then parts else import ./parts.nix;
   inherit
     (import "${f}/lib" {
       inherit lib;
@@ -71,7 +73,9 @@ let
     if part == null then
       all
     else
-      lib.concatLists (lib.imap0 (i: n: lib.optional (lib.mod i 2 == part) n) all);
+      lib.concatLists (
+        lib.imap0 (i: n: lib.optional (lib.mod i shardCount == part) n) all
+      );
   evalTarget =
     t: name:
     (t.sys.extendModules { modules = [ (t.wrap t.modules.${name}) ]; })

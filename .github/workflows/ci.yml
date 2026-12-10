@@ -34,20 +34,33 @@ jobs:
       - name: Check flake
         run: scripts/ci/check-flake.sh
 
+  probe-plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      targets: ${{ steps.plan.outputs.targets }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-nix
+
+      - id: plan
+        run: |
+          targets="$(scripts/ci/probe-plan.sh)"
+          echo "targets=$targets" >> "$GITHUB_OUTPUT"
+          echo "Probe shards: $targets" >> "$GITHUB_STEP_SUMMARY"
+
   probe-shards:
+    needs: probe-plan
     name: probes ${{ matrix.target }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        target:
-          - nixos-probe
-          - darwin-probe
-          - home-probe/0
-          - home-probe/1
-          - home-darwin-probe/0
-          - home-darwin-probe/1
+        include: ${{ fromJSON(needs.probe-plan.outputs.targets) }}
     steps:
       - uses: actions/checkout@v7
         with:
