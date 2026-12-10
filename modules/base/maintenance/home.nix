@@ -9,8 +9,6 @@ let
 
   cfg = config.liberion.maintenance;
 
-  sortedTaskNames = lib.sort (a: b: a < b) (builtins.attrNames cfg.tasks);
-
   scratch = lib.liberion.pythonScript pkgs {
     name = "scratch";
     script = ./scratch.py;
@@ -20,7 +18,7 @@ let
     set -u
     failed=0
     ${
-      sortedTaskNames
+      builtins.attrNames cfg.tasks
       |> map (name: ''
         echo "maintenance: [${name}] running..."
         if ${lib.escapeShellArgs cfg.tasks.${name}.command}; then
