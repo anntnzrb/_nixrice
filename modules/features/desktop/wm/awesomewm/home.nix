@@ -10,7 +10,6 @@ let
   inherit (lib.types) listOf str;
 
   cfg = config.liberion.desktop.wm.awesomewm;
-  startx = lib.getExe' pkgs.xorg.xinit "startx";
 in
 {
   imports = with inputs.self.homeModules; [
@@ -23,6 +22,8 @@ in
   };
 
   config = {
+    liberion.desktop.xsession.launcher = "wm-exec-awesome";
+
     xsession = {
       windowManager.awesome.enable = true;
       initExtra = lib.liberion.xorg.mkAutostartScript cfg.autoStart;
@@ -38,10 +39,6 @@ in
     };
 
     home = {
-      shellAliases = {
-        wm-exec-awesome = "${startx} ~/${config.xsession.scriptPath}";
-      };
-
       packages = with pkgs; [
         lua
         stylua

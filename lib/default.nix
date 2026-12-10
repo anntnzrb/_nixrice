@@ -39,4 +39,23 @@ import ./services.nix { inherit lib root; }
 
   xorg.mkAutostartScript =
     xs: xs |> map (x: x + " &") |> lib.concatStringsSep "\n";
+
+  wm = {
+    forWorkspaces =
+      f:
+      lib.range 1 9
+      |> map toString
+      |> lib.concatMap (ws: [
+        (f {
+          inherit ws;
+          verb = "focus";
+          key = ws;
+        })
+        (f {
+          inherit ws;
+          verb = "move";
+          key = "Shift-${ws}";
+        })
+      ]);
+  };
 }

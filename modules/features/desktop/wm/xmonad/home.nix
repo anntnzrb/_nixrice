@@ -11,7 +11,6 @@ let
 
   cfg = config.liberion.desktop.wm.xmonad;
   bemenuRun = lib.getExe' pkgs.bemenu "bemenu-run";
-  startx = lib.getExe' pkgs.xorg.xinit "startx";
   xmonad = config.xsession.windowManager.command;
   xmonadConfig = pkgs.runCommand "xmonad-config" { } ''
     cp -R ${./xmonad} "$out"
@@ -32,6 +31,8 @@ in
   };
 
   config = {
+    liberion.desktop.xsession.launcher = "wm-exec-xmonad";
+
     xsession = {
       initExtra = lib.liberion.xorg.mkAutostartScript cfg.autoStart;
       windowManager.xmonad = {
@@ -48,10 +49,6 @@ in
     };
 
     home = {
-      shellAliases = {
-        wm-exec-xmonad = "${startx} ~/${config.xsession.scriptPath}";
-      };
-
       packages = with pkgs; [
         haskell-language-server
         ormolu

@@ -69,6 +69,31 @@ let
         }
       ];
     };
+    testForWorkspaces = {
+      expr =
+        let
+          result = lib.liberion.wm.forWorkspaces (x: x);
+        in
+        [
+          (builtins.length result)
+          (builtins.head result)
+          (lib.last result)
+        ];
+      expected = [
+        18
+        {
+          ws = "1";
+          verb = "focus";
+          key = "1";
+        }
+        {
+          ws = "9";
+          verb = "move";
+          key = "Shift-9";
+        }
+      ];
+    };
+
     testUserServiceDefaults = {
       expr =
         let

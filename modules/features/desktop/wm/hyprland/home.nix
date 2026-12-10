@@ -92,14 +92,13 @@ in
         };
 
         bind =
-          (
-            lib.range 1 9
-            |> map toString
-            |> lib.concatMap (ws: [
+          (lib.liberion.wm.forWorkspaces (
+            { verb, ws, ... }:
+            if verb == "focus" then
               "$mod, ${ws}, workspace, ${ws}"
+            else
               "$mod SHIFT, ${ws}, movetoworkspace, ${ws}"
-            ])
-          )
+          ))
           ++ [
             "$mod SHIFT, Q, killactive,"
             "$mod ALT, Q, exit,"

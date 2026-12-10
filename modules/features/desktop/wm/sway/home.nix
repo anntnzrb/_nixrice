@@ -202,13 +202,20 @@ in
                   Right = "right";
                 }
             // (
-              lib.range 1 9
-              |> map toString
-              |> map (ws: {
-                "${mod}+${ws}" = "workspace number ${ws}";
-                "${modShift}+${ws}" = "move container to workspace number ${ws}";
-              })
-              |> lib.mergeAttrsList
+              lib.liberion.wm.forWorkspaces (
+                { verb, ws, ... }:
+                if verb == "focus" then
+                  {
+                    name = "${mod}+${ws}";
+                    value = "workspace number ${ws}";
+                  }
+                else
+                  {
+                    name = "${modShift}+${ws}";
+                    value = "move container to workspace number ${ws}";
+                  }
+              )
+              |> lib.listToAttrs
             );
 
           gaps = {
