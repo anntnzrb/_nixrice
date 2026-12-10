@@ -1,5 +1,46 @@
-{ stateDir }: {
-  port = 8317;
+{ stateDir }:
+let
+  opencodeGo = {
+    base-url = "https://opencode.ai/zen/go/v1";
+    prefix = "opencode-go";
+    x-credential-pool = "opencode-go";
+    headers = {
+      x-opencode-session = "$CPA-SESSION-ID";
+    };
+    models = [
+      {
+        name = "muse-spark-1.2-contributor";
+        display-name = "Muse Spark 1.2 Contributor";
+        max-context-length = 1048576;
+        thinking = {
+          levels = [
+            "minimal"
+            "low"
+            "medium"
+            "high"
+            "xhigh"
+          ];
+        };
+      }
+      {
+        name = "muse-spark-1.3-contributor";
+        display-name = "Muse Spark 1.3 Contributor";
+        max-context-length = 1048576;
+        thinking = {
+          levels = [
+            "minimal"
+            "low"
+            "medium"
+            "high"
+            "xhigh"
+          ];
+        };
+      }
+    ];
+  };
+in
+{
+  port = import ./port.nix;
 
   remote-management = {
     allow-remote = true;
@@ -66,60 +107,28 @@
 
   codex-api-key = [
     {
-      x-credential-pool = "opencode-go";
-      base-url = "https://opencode.ai/zen/go/v1";
-      prefix = "opencode-go";
-      headers = {
-        x-opencode-session = "$CPA-SESSION-ID";
-      };
-      models = [
-        {
-          name = "muse-spark-1.2-contributor";
-          display-name = "Muse Spark 1.2 Contributor";
-          max-context-length = 1048576;
-          thinking = {
-            levels = [
-              "minimal"
-              "low"
-              "medium"
-              "high"
-              "xhigh"
-            ];
-          };
-        }
-        {
-          name = "muse-spark-1.3-contributor";
-          display-name = "Muse Spark 1.3 Contributor";
-          max-context-length = 1048576;
-          thinking = {
-            levels = [
-              "minimal"
-              "low"
-              "medium"
-              "high"
-              "xhigh"
-            ];
-          };
-        }
-      ];
+      inherit (opencodeGo)
+        x-credential-pool
+        base-url
+        prefix
+        headers
+        models
+        ;
     }
   ];
 
   openai-compatibility = [
     {
       name = "opencode-go-custom";
-      base-url = "https://opencode.ai/zen/go/v1";
-      prefix = "opencode-go";
-      x-credential-pool = "opencode-go";
+      inherit (opencodeGo)
+        base-url
+        prefix
+        x-credential-pool
+        headers
+        ;
       support-prompt-cache-key = true;
-      headers = {
-        x-opencode-session = "$CPA-SESSION-ID";
-      };
       x-model-discovery = true;
-      x-model-exclude = [
-        "muse-spark-1.2-contributor"
-        "muse-spark-1.3-contributor"
-      ];
+      x-model-exclude = map (m: m.name) opencodeGo.models;
     }
     {
       name = "opencode-zen-custom";
