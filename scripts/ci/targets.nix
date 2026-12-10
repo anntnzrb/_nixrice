@@ -12,7 +12,7 @@ let
   inherit (import "${f}/identity.nix") user;
   target = name: attr: drv: {
     inherit name attr;
-    inherit (drv) system;
+    inherit (drv) system drvPath;
     out = drv.outPath;
   };
   live = lib.filterAttrs (n: _: !(isArchived f.clan.inventory.machines.${n}));

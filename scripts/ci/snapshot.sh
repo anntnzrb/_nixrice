@@ -12,18 +12,15 @@ if test "$#" -eq 0; then
     set -- nixos darwin home
 fi
 
-kinds=""
-for k in "$@"; do
-    kinds="${kinds} \"${k}\""
-done
+kinds="$(printf '%s\n' "$@" | jq -R . | jq -cs .)"
 
-nix eval --option eval-cache false --no-write-lock-file --raw \
-    "${flake}#." --apply "f:
-      let
-        kinds = [${kinds} ];
-        need = k: builtins.elem k kinds;
-        nixos = if need \"nixos\" then builtins.concatStringsSep \"\" (builtins.attrValues (builtins.mapAttrs (n: c: \"nixos.\${n} \${c.config.system.build.toplevel.drvPath}\n\") (f.nixosConfigurations or {}))) else \"\";
-        darwin = if need \"darwin\" then builtins.concatStringsSep \"\" (builtins.attrValues (builtins.mapAttrs (n: c: \"darwin.\${n} \${c.config.system.build.toplevel.drvPath}\n\") (f.darwinConfigurations or {}))) else \"\";
-        home = if need \"home\" then builtins.concatStringsSep \"\" (builtins.attrValues (builtins.mapAttrs (n: c: \"home.\${n} \${c.activationPackage.drvPath}\n\") (f.homeConfigurations or {}))) else \"\";
-      in
-        nixos + darwin + home"
+here="$(cd "$(dirname "$0")" && pwd)"
+targets="$(nix eval --impure --json --option eval-cache false --no-write-lock-file \
+    --expr "import ${here}/targets.nix { flake = \"${flake}\"; }")"
+
+printf '%s\n' "${targets}" | jq -r --argjson kinds "${kinds}" '
+    def kind: .attr | split(".")[0] | sub("Configurations$"; "");
+    sort_by(.attr) as $targets
+    | [$kinds[] as $k | $targets[] | select(kind == $k)]
+    | .[] | "\(kind).\(.name) \(.drvPath)"
+'
