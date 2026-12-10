@@ -72,6 +72,7 @@ PLIST_BUDDY
 chmod +x "${work}/bin/defaults" "${plist_buddy}"
 export PATH="${work}/bin:${PATH}"
 domain="${work}/preferences"
+run() { bash "${reconcile}" "${work}/$1" "${work}/manifest.json" "${user}" "${work}/bin/as-user" "${work}/bin/activate-settings" "${plist_buddy}"; }
 
 defaults write "${domain}" owned -int 7
 defaults write "${domain}" unrelated -string keep
@@ -81,11 +82,11 @@ jq -n --arg domain "${domain}" '[
     {kind:"defaults",id:"nested",domain:$domain,key:"dictionary",scope:"system",currentHost:false,path:["owned"],restart:[]}
 ]' >"${work}/manifest.json"
 
-bash "${reconcile}" "${work}/state.json" "${work}/manifest.json" "${user}" "${work}/bin/as-user" "${work}/bin/activate-settings" "${plist_buddy}"
+run state.json
 value=$(defaults read "${domain}" owned)
 test "${value}" = 7
 printf '%s\n' '[]' >"${work}/manifest.json"
-bash "${reconcile}" "${work}/state.json" "${work}/manifest.json" "${user}" "${work}/bin/as-user" "${work}/bin/activate-settings" "${plist_buddy}"
+run state.json
 if defaults read "${domain}" owned; then
     exit 1
 fi
@@ -101,5 +102,5 @@ if "${plist_buddy}" -c 'Print :dictionary:owned' "${work}/remaining.plist"; then
     exit 1
 fi
 jq -e '. == []' "${work}/state.json"
-bash "${reconcile}" "${work}/state.json" "${work}/manifest.json" "${user}" "${work}/bin/as-user" "${work}/bin/activate-settings" "${plist_buddy}"
+run state.json
 jq -e '. == []' "${work}/state.json"
