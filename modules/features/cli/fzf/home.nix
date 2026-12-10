@@ -9,6 +9,16 @@ let
   fd = getExe pkgs.fd;
 in
 {
+  imports = [
+    (lib.liberion.zshIntegration {
+      inherit pkgs;
+      program = "fzf";
+      command = "${getExe config.programs.fzf.package} --zsh";
+      order = 910;
+      guard = "[[ $options[zle] = on ]]";
+    })
+  ];
+
   programs.fzf =
     let
       catCmd = "${getExe pkgs.bat} --color=auto -P";
@@ -18,7 +28,6 @@ in
     {
       enable = true;
       inherit defaultCommand;
-      enableZshIntegration = false;
 
       historyWidgetOptions = [
         "--preview 'echo {}' --preview-window down:3:hidden:wrap --bind '?:toggle-preview'"
@@ -34,12 +43,4 @@ in
   home.sessionVariables = {
     FZF_COMPLETION_TRIGGER = "~~";
   };
-
-  programs.zsh.initContent = lib.mkOrder 910 ''
-    if [[ $options[zle] = on ]]; then
-      source ${
-        lib.liberion.zshInit pkgs "fzf" "${getExe config.programs.fzf.package} --zsh"
-      }
-    fi
-  '';
 }

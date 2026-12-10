@@ -338,6 +338,43 @@ let
       HOME=$TMPDIR ${command} > $out
     '';
 
+  # Shared zsh wiring for a tool whose init output is cached in the store by
+  # `zshInit`: disables the home-manager integration and sources the cached
+  # script instead. `order` applies mkOrder, `guard` is the zsh condition of
+  # an `if` wrapping the source line, `extra` is additional lines inside it.
+  zshIntegration =
+    {
+      command,
+      extra ? "",
+      guard ? null,
+      name ? program,
+      order ? null,
+      pkgs,
+      program,
+    }:
+    let
+      init = zshInit pkgs name command;
+      body =
+        if guard != null then
+          "if ${guard}; then\n"
+          + "  source ${init}\n"
+          +
+            lib.optionalString (extra != "")
+              "${
+                lib.concatMapStringsSep "\n" (line: "  " + line) (
+                  lib.splitString "\n" (lib.removeSuffix "\n" extra)
+                )
+              }\n"
+          + "fi\n"
+        else
+          "source ${init}\n" + lib.optionalString (extra != "") "${extra}\n";
+    in
+    {
+      programs.${program}.enableZshIntegration = false;
+      programs.zsh.initContent =
+        if order != null then lib.mkOrder order body else body;
+    };
+
   gitCheckout =
     {
       branch,
@@ -388,6 +425,7 @@ in
     idleRestartJob
     mergeSettingsJob
     zshInit
+    zshIntegration
     gitCheckout
     ;
 }

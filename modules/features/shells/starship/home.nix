@@ -106,15 +106,19 @@ in
     };
   };
 
-  programs.zsh.initContent = ''
-    if [[ $TERM != "dumb" ]]; then
-      source ${
-        lib.liberion.zshInit pkgs "starship"
-          "${lib.getExe config.programs.starship.package} init zsh --print-full-init"
-      }
+  imports = [
+    (lib.liberion.zshIntegration {
+      inherit pkgs;
+      program = "starship";
+      command = "${lib.getExe config.programs.starship.package} init zsh --print-full-init";
+      guard = ''[[ $TERM != "dumb" ]]'';
       # starship's init sets RPROMPT to a second `starship prompt --right` process
-      # even without right_format; drop this line if a right_format is added.
-      RPROMPT=
-    fi
-  '';
+      # even without right_format; drop this extra if a right_format is added.
+      extra = ''
+        # starship's init sets RPROMPT to a second `starship prompt --right` process
+        # even without right_format; drop this line if a right_format is added.
+        RPROMPT=
+      '';
+    })
+  ];
 }

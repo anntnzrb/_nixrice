@@ -6,17 +6,16 @@
 }:
 let
   cfgOptions = lib.concatStringsSep " " config.programs.zoxide.options;
-  init =
-    lib.liberion.zshInit pkgs "zoxide"
-      "${lib.getExe config.programs.zoxide.package} init zsh ${cfgOptions}";
 in
 {
-  programs.zoxide = {
-    enable = true;
-    enableZshIntegration = false;
-  };
+  imports = [
+    (lib.liberion.zshIntegration {
+      inherit pkgs;
+      program = "zoxide";
+      command = "${lib.getExe config.programs.zoxide.package} init zsh ${cfgOptions}";
+      order = 851;
+    })
+  ];
 
-  programs.zsh.initContent = lib.mkOrder 851 ''
-    source ${init}
-  '';
+  programs.zoxide.enable = true;
 }
