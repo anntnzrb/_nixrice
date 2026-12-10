@@ -13,11 +13,13 @@ import threading
 import time
 from collections.abc import Generator, Mapping
 from contextlib import closing, contextmanager, suppress
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from typing import NamedTuple, cast, final, override
 
 import pytest
+
+from conftest import loopback_server
 
 SCRIPT = Path(__file__).parents[1] / "auth-gateway.py"
 TOKEN = "funnel-" + "0" * 32
@@ -135,16 +137,8 @@ def make_handler(seen: Seen, closed: threading.Event) -> type[BaseHTTPRequestHan
 def upstream_server() -> Generator[Fake]:
     seen: Seen = queue.Queue()
     closed = threading.Event()
-    with ThreadingHTTPServer(("127.0.0.1", 0), make_handler(seen, closed)) as server:
-        thread = threading.Thread(
-            target=server.serve_forever, kwargs={"poll_interval": 0.01}
-        )
-        thread.start()
-        try:
-            yield Fake(server.server_port, seen, closed)
-        finally:
-            server.shutdown()
-            thread.join()
+    with loopback_server(make_handler(seen, closed)) as server:
+        yield Fake(server.server_port, seen, closed)
 
 
 def listening(port: int) -> bool:

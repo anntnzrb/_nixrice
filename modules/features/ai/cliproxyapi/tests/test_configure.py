@@ -1,16 +1,14 @@
 """Unit and contract tests for configure.py and release.py CLIProxyAPI helpers."""
 
 import http.server
-import importlib.util
 import json
-import sys
-import threading
 from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import Protocol, TypeIs, cast, override
+from typing import Protocol, cast, override
 
 import pytest
-import yaml
+
+from conftest import entries, load_module, loopback_server, yaml_dict
 
 
 class CredentialFactory(Protocol):
@@ -31,14 +29,9 @@ class ConfigureModule(Protocol):
 
 
 def load_configure() -> ConfigureModule:
-    spec = importlib.util.spec_from_file_location(
+    module = load_module(
         "cliproxy_configure", Path(__file__).parents[1] / "configure.py"
     )
-    assert spec is not None
-    assert spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = module
-    spec.loader.exec_module(module)
     # Loaded by path: the checker cannot see the module, so a Protocol mirrors it.
     return cast("ConfigureModule", cast("object", module))
 
@@ -48,31 +41,6 @@ ConfigureError = configure.ConfigureError
 Credential = configure.Credential
 merge_config = configure.merge_config
 parse_secrets_json = configure.parse_secrets_json
-
-
-def is_dict(value: object) -> TypeIs[dict[str, object]]:
-    return isinstance(value, dict)
-
-
-def is_list(value: object) -> TypeIs[list[object]]:
-    return isinstance(value, list)
-
-
-def yaml_dict(text: str) -> dict[str, object]:
-    # yaml.safe_load is typed Any; narrowed immediately.
-    loaded = cast("object", yaml.safe_load(text))
-    assert is_dict(loaded)
-    return loaded
-
-
-def entries(data: dict[str, object], key: str) -> list[dict[str, object]]:
-    value = data[key]
-    assert is_list(value)
-    result: list[dict[str, object]] = []
-    for item in value:
-        assert is_dict(item)
-        result.append(item)
-    return result
 
 
 def test_parse_secrets_valid() -> None:
@@ -246,17 +214,9 @@ def run_configure(tmp_path: Path, base_url: str) -> dict[str, object]:
 
 
 def test_discovery_lists_upstream_models_and_survives_an_outage(tmp_path: Path) -> None:
-    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), ModelListing)
-    thread = threading.Thread(
-        target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True
-    )
-    thread.start()
-    base_url = f"http://127.0.0.1:{server.server_address[1]}/v1"
-    try:
+    with loopback_server(ModelListing) as server:
+        base_url = f"http://127.0.0.1:{server.server_address[1]}/v1"
         profile = run_configure(tmp_path, base_url)
-    finally:
-        server.shutdown()
-        server.server_close()
 
     expected = [
         {"name": "gpt-x", "display-name": "GPT X", "max-context-length": 400000}
@@ -302,18 +262,9 @@ openai-compatibility:
 
 
 def test_discovery_rejected_by_upstream_declares_no_models(tmp_path: Path) -> None:
-    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), ModelListing)
-    thread = threading.Thread(
-        target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True
-    )
-    thread.start()
-    try:
+    with loopback_server(ModelListing) as server:
         profile = run_configure(
             tmp_path, f"http://127.0.0.1:{server.server_address[1]}/wrong"
         )
-    finally:
-        server.shutdown()
-        server.server_close()
-        thread.join()
 
     assert profile["models"] == []

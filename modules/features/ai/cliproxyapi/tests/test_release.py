@@ -24,11 +24,13 @@ import threading
 import time
 from collections.abc import Iterator
 from dataclasses import dataclass
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from typing import TYPE_CHECKING, cast, final, override
 
 import pytest
+
+from conftest import loopback_server
 
 if TYPE_CHECKING:
     import argparse
@@ -209,11 +211,7 @@ def github(tls_files: Tls) -> Iterator[GitHub]:
         def log_message(self, format: str, *args: object) -> None:
             pass
 
-    with ThreadingHTTPServer(("127.0.0.1", 0), Proxy) as server:
-        thread = threading.Thread(
-            target=server.serve_forever, kwargs={"poll_interval": 0.01}
-        )
-        thread.start()
+    with loopback_server(Proxy) as server:
         proxy = f"http://127.0.0.1:{server.server_port}"
         env = {
             **{
@@ -229,8 +227,6 @@ def github(tls_files: Tls) -> Iterator[GitHub]:
             yield GitHub(routes, seen, env)
         finally:
             stop.set()
-            server.shutdown()
-            thread.join()
 
 
 def release(*args: str, env: dict[str, str], cwd: Path | None = None) -> Done:

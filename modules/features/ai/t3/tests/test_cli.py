@@ -2,20 +2,22 @@
 
 from __future__ import annotations
 
-import http.server
-import importlib.util
 import json
 import os
 import shutil
 import sqlite3
 import subprocess
 import sys
-import threading
-from contextlib import closing
+from contextlib import ExitStack, closing
+from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from typing import TYPE_CHECKING, cast, override
 
 import pytest
+
+from conftest import json_at as at
+from conftest import json_obj as obj
+from conftest import load_module, loopback_server
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
@@ -44,31 +46,24 @@ AS_LINUX = (
 
 @pytest.fixture
 def serve() -> Iterator[Callable[[bytes, int], str]]:
-    servers: list[http.server.HTTPServer] = []
+    with ExitStack() as stack:
 
-    def start(body: bytes, status: int) -> str:
-        class Handler(http.server.BaseHTTPRequestHandler):
-            def do_GET(self) -> None:
-                self.send_response(status)
-                self.send_header("Content-Length", str(len(body)))
-                self.end_headers()
-                _ = self.wfile.write(body)
+        def start(body: bytes, status: int) -> str:
+            class Handler(BaseHTTPRequestHandler):
+                def do_GET(self) -> None:
+                    self.send_response(status)
+                    self.send_header("Content-Length", str(len(body)))
+                    self.end_headers()
+                    _ = self.wfile.write(body)
 
-            @override
-            def log_message(self, format: str, *args: object) -> None:
-                pass
+                @override
+                def log_message(self, format: str, *args: object) -> None:
+                    pass
 
-        server = http.server.HTTPServer(("127.0.0.1", 0), Handler)
-        threading.Thread(
-            target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True
-        ).start()
-        servers.append(server)
-        return f"http://127.0.0.1:{server.server_port}/v1"
+            server = stack.enter_context(loopback_server(Handler))
+            return f"http://127.0.0.1:{server.server_port}/v1"
 
-    yield start
-    for server in servers:
-        server.shutdown()
-        server.server_close()
+        yield start
 
 
 @pytest.fixture
@@ -189,20 +184,6 @@ def declared(tmp_path: Path) -> Path:
 def live_settings(home: Path) -> Json:
     text = (home / "userdata" / "settings.json").read_text(encoding="utf-8")
     return cast("Json", json.loads(text))
-
-
-def obj(data: Json) -> dict[str, Json]:
-    # Narrow parsed JSON to an object; fails the test otherwise.
-    assert isinstance(data, dict)
-    return data
-
-
-def at(data: Json, *path: str) -> Json:
-    # Follow object keys through parsed JSON; fails the test on a missing step.
-    for key in path:
-        assert isinstance(data, dict), f"{key!r} is not inside an object"
-        data = data[key]
-    return data
 
 
 def claude_config(home: Path) -> dict[str, Json]:
@@ -909,12 +890,7 @@ class DarwinService:
             "org.nix-community.home.t3-service.plist"
         )
         self.ours_plist.touch()
-        spec = importlib.util.spec_from_file_location("t3_cli_test", SCRIPT)
-        assert spec is not None
-        assert spec.loader is not None
-        module = importlib.util.module_from_spec(spec)
-        sys.modules[spec.name] = module
-        spec.loader.exec_module(module)
+        module = load_module("t3_cli_test", SCRIPT)
         self.main: Callable[[list[str]], int] = cast(
             "Callable[[list[str]], int]", cast("object", module.main)
         )

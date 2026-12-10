@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import importlib.util
 import os
 import shutil
 import socket
@@ -12,6 +11,8 @@ import tempfile
 import time
 from pathlib import Path
 from typing import Protocol, cast
+
+from conftest import load_module
 
 
 class Scratch(Protocol):
@@ -27,12 +28,7 @@ class Scratch(Protocol):
 
 
 SCRIPT = Path(__file__).parents[1] / "scratch.py"
-spec = importlib.util.spec_from_file_location("scratch", SCRIPT)
-assert spec is not None
-assert spec.loader is not None
-scratch = importlib.util.module_from_spec(spec)
-sys.modules[spec.name] = scratch
-spec.loader.exec_module(scratch)
+scratch = load_module("scratch", SCRIPT)
 
 # The module was just executed from scratch.py, which defines these functions.
 gc = cast("Scratch", cast("object", scratch))

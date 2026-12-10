@@ -1,24 +1,23 @@
 """End-to-end tests for the configure.py command line."""
 
 import http.server
-import importlib.util
 import json
 import os
 import socket
 import string
 import subprocess
 import sys
-import threading
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from operator import itemgetter
 from pathlib import Path
-from typing import Protocol, TypeIs, cast, override
+from typing import Protocol, cast, override
 
 import pytest
-import yaml
 from hypothesis import given, settings
 from hypothesis import strategies as st
+
+from conftest import is_dict, json_dict, load_module, loopback_server, yaml_dict
 
 SCRIPT = Path(__file__).parents[1] / "configure.py"
 ERROR_PREFIX = "cliproxyapi configure error: "
@@ -26,24 +25,6 @@ EMPTY_ENTRY: dict[str, object] = {}
 LABEL = "openai-compatibility[0]"
 POOL_MARKER = "x-credential-pool"
 POOL_A = json.dumps({"CLIPROXY_CREDENTIAL_POOLS": {"a": [{"apiKey": "k"}]}})
-
-
-def is_dict(value: object) -> TypeIs[dict[str, object]]:
-    return isinstance(value, dict)
-
-
-def load_json_dict(text: str) -> dict[str, object]:
-    # json.loads is typed Any; narrowed immediately.
-    loaded = cast("object", json.loads(text))
-    assert is_dict(loaded)
-    return loaded
-
-
-def load_yaml_dict(text: str) -> dict[str, object]:
-    # yaml.safe_load is typed Any; narrowed immediately.
-    loaded = cast("object", yaml.safe_load(text))
-    assert is_dict(loaded)
-    return loaded
 
 
 def pools_json(pools: Mapping[str, object]) -> str:
@@ -392,7 +373,7 @@ def test_renders_pools_and_passes_plain_profiles_through(tmp_path: Path) -> None
     assert result.code == 0
     assert not result.stderr
     assert not result.stdout
-    config = load_yaml_dict(result.out.read_text())
+    config = yaml_dict(result.out.read_text())
     assert list(config) == ["port", "codex-api-key", "openai-compatibility"]
     assert config["codex-api-key"] == [
         {
@@ -439,7 +420,7 @@ def test_unchanged_config_is_not_rewritten(tmp_path: Path) -> None:
     third = run_cli(tmp_path, native({"x-credential-pool": "a", "prefix": "new"}))
     assert third.code == 0
     assert second.out.stat().st_mtime_ns != 1_000_000_000
-    assert load_yaml_dict(third.out.read_text())["codex-api-key"] == [
+    assert yaml_dict(third.out.read_text())["codex-api-key"] == [
         {"api-key": "k", "prefix": "new"}
     ]
 
@@ -504,17 +485,8 @@ def make_handler(state: UpstreamState) -> type[http.server.BaseHTTPRequestHandle
 @pytest.fixture
 def upstream() -> Iterator[tuple[str, UpstreamState]]:
     state = UpstreamState()
-    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), make_handler(state))
-    thread = threading.Thread(
-        target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True
-    )
-    thread.start()
-    try:
+    with loopback_server(make_handler(state)) as server:
         yield f"http://127.0.0.1:{server.server_address[1]}", state
-    finally:
-        server.shutdown()
-        server.server_close()
-        thread.join()
 
 
 def dead_url() -> str:
@@ -535,7 +507,7 @@ def discovery_settings(base_url: str, exclude: Sequence[str] = ("hidden",)) -> s
 
 
 def models_of(result: Result) -> object:
-    config = load_yaml_dict(result.out.read_text())
+    config = yaml_dict(result.out.read_text())
     profiles = config["openai-compatibility"]
     assert isinstance(profiles, list)
     first = cast("object", profiles[0])
@@ -551,7 +523,7 @@ def test_discovery_lists_models_and_caches_them(
     assert result.code == 0
     assert not result.stderr
     assert models_of(result) == LISTED
-    cached = load_json_dict(result.cache.read_text())
+    cached = json_dict(result.cache.read_text())
     assert cached == {"zen": [*LISTED, {"name": "hidden"}]}
     assert result.cache.read_text().endswith("}\n")
     assert state.headers[0]["Authorization"] == "Bearer k"
@@ -594,7 +566,7 @@ def test_discovery_reuses_cached_models_when_unreachable(tmp_path: Path) -> None
         {"name": "keep", "display-name": "Keep", "max-context-length": 5},
         {"name": "x"},
     ]
-    assert load_json_dict(result.cache.read_text()) == {
+    assert json_dict(result.cache.read_text()) == {
         "zen": [
             {"name": "keep", "display-name": "Keep", "max-context-length": 5},
             {"name": "hidden"},
@@ -627,12 +599,7 @@ class ConfigureModule(Protocol):
 
 
 def load_configure() -> ConfigureModule:
-    spec = importlib.util.spec_from_file_location("cliproxy_configure_cli", SCRIPT)
-    assert spec is not None
-    assert spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = module
-    spec.loader.exec_module(module)
+    module = load_module("cliproxy_configure_cli", SCRIPT)
     # Loaded by path: the checker cannot see the module, so a Protocol mirrors it.
     return cast("ConfigureModule", cast("object", module))
 
@@ -662,4 +629,4 @@ def test_rendering_is_deterministic_and_round_trips(
         if weight is not None:
             entry["weight"] = weight
         expected.append({**entry, "base-url": "u"})
-    assert load_yaml_dict(first)["codex-api-key"] == expected
+    assert yaml_dict(first)["codex-api-key"] == expected
