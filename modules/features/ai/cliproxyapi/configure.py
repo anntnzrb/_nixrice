@@ -360,6 +360,43 @@ def discover_models(
     return cached
 
 
+def take_pool(
+    label: str,
+    profile: dict[str, object],
+    owned_fields: tuple[str, ...],
+    pools: Mapping[str, Sequence[Credential]],
+    referenced: set[str],
+) -> Sequence[Credential] | None:
+    """Pop the pool marker and return its credentials, or None without a marker.
+
+    Returns:
+        The referenced pool's credentials, or None without a marker.
+
+    Raises:
+        ConfigureError: The marker is invalid or names an unknown pool.
+    """
+    if POOL_MARKER not in profile:
+        return None
+
+    pool_marker_val = profile.pop(POOL_MARKER)
+    if not isinstance(pool_marker_val, str) or not pool_marker_val.strip():
+        msg = f"{label}.{POOL_MARKER} must be a non-empty string"
+        raise ConfigureError(msg)
+    pool_name = pool_marker_val.strip()
+
+    for owned in owned_fields:
+        if owned in profile:
+            msg = f"{label} cannot declare {owned} when using {POOL_MARKER}"
+            raise ConfigureError(msg)
+
+    if pool_name not in pools:
+        msg = f"{label} references unknown pool {pool_name!r}"
+        raise ConfigureError(msg)
+
+    referenced.add(pool_name)
+    return pools[pool_name]
+
+
 def expand_native_section(
     section_name: str,
     items: object,
@@ -386,27 +423,12 @@ def expand_native_section(
             raise ConfigureError(msg)
         profile = dict(item)
 
-        if POOL_MARKER not in profile:
+        creds = take_pool(label, profile, OWNED_NATIVE_FIELDS, pools, referenced)
+        if creds is None:
             expanded.append(profile)
             continue
 
-        pool_marker_val = profile.pop(POOL_MARKER)
-        if not isinstance(pool_marker_val, str) or not pool_marker_val.strip():
-            msg = f"{label}.{POOL_MARKER} must be a non-empty string"
-            raise ConfigureError(msg)
-        pool_name = pool_marker_val.strip()
-
-        for owned in OWNED_NATIVE_FIELDS:
-            if owned in profile:
-                msg = f"{label} cannot declare {owned} when using {POOL_MARKER}"
-                raise ConfigureError(msg)
-
-        if pool_name not in pools:
-            msg = f"{label} references unknown pool {pool_name!r}"
-            raise ConfigureError(msg)
-
-        referenced.add(pool_name)
-        expanded.extend(credential_config(cred) | profile for cred in pools[pool_name])
+        expanded.extend(credential_config(cred) | profile for cred in creds)
 
     return expanded
 
@@ -454,42 +476,6 @@ def apply_model_discovery(
         ]
 
 
-def take_compatibility_pool(
-    label: str,
-    profile: dict[str, object],
-    pools: Mapping[str, Sequence[Credential]],
-    referenced: set[str],
-) -> Sequence[Credential] | None:
-    """Pop the pool marker and return its credentials, or None without a marker.
-
-    Returns:
-        The referenced pool's credentials, or None without a marker.
-
-    Raises:
-        ConfigureError: The marker is invalid or names an unknown pool.
-    """
-    if POOL_MARKER not in profile:
-        return None
-
-    pool_marker_val = profile.pop(POOL_MARKER)
-    if not isinstance(pool_marker_val, str) or not pool_marker_val.strip():
-        msg = f"{label}.{POOL_MARKER} must be a non-empty string"
-        raise ConfigureError(msg)
-    pool_name = pool_marker_val.strip()
-
-    for owned in OWNED_COMPATIBILITY_FIELDS:
-        if owned in profile:
-            msg = f"{label} cannot declare {owned} when using {POOL_MARKER}"
-            raise ConfigureError(msg)
-
-    if pool_name not in pools:
-        msg = f"{label} references unknown pool {pool_name!r}"
-        raise ConfigureError(msg)
-
-    referenced.add(pool_name)
-    return pools[pool_name]
-
-
 def expand_compatibility_section(
     items: object,
     pools: Mapping[str, Sequence[Credential]],
@@ -517,7 +503,7 @@ def expand_compatibility_section(
             raise ConfigureError(msg)
         profile = dict(item)
 
-        creds = take_compatibility_pool(label, profile, pools, referenced)
+        creds = take_pool(label, profile, OWNED_COMPATIBILITY_FIELDS, pools, referenced)
         if creds is None:
             for marker in (DISCOVERY_MARKER, EXCLUDE_MARKER):
                 if marker in profile:
