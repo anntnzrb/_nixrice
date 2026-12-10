@@ -25,6 +25,13 @@ let
     "${config.home.homeDirectory}/.local/share/agents/sync-current/sync"
   ];
 
+  # systemd Environment values as a list of KEY=VALUE strings.
+  systemdEnv = env: lib.mapAttrsToList (key: value: "${key}=${value}") env;
+
+  # home-manager labels launchd agents with this prefix; colocated with the
+  # agent emission so a change upstream has exactly one place to fix here.
+  launchdLabel = name: "org.nix-community.home.${name}";
+
   nightlyHours = [
     3
     4
@@ -125,7 +132,7 @@ let
           Service = {
             Type = "oneshot";
             ExecStart = lib.escapeShellArgs command;
-            Environment = [ "PATH=${userPath config}" ];
+            Environment = systemdEnv { PATH = userPath config; };
             Nice = 19;
             IOSchedulingClass = "idle";
           }
@@ -209,7 +216,7 @@ let
           };
           Service = {
             ExecStart = lib.escapeShellArgs command;
-            Environment = lib.mapAttrsToList (key: value: "${key}=${value}") env;
+            Environment = systemdEnv env;
             WorkingDirectory = home;
             Restart = if keepalive then "always" else "no";
             RestartSec = 5;
@@ -261,7 +268,7 @@ let
         if pkgs.stdenv.hostPlatform.isLinux then
           "${service}.service"
         else
-          "org.nix-community.home.${service}";
+          launchdLabel service;
     in
     userJob {
       name = "${service}-update";
