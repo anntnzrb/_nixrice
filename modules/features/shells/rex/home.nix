@@ -14,7 +14,11 @@ let
   hostDeclarations = lib.concatMapStringsSep "\n" (
     host:
     let
-      endpoint = "ssh://${user}@${host}.${domain}:${toString sshPort}";
+      endpoint = lib.liberion.sshEndpoint {
+        inherit user domain;
+        name = host;
+        port = sshPort;
+      };
     in
     "rex.host { label = ${builtins.toJSON host}, endpoint = ${builtins.toJSON endpoint} }"
   ) remoteHosts;

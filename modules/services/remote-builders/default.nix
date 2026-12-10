@@ -32,7 +32,7 @@
           inherit (config.clan.core.vars) generators;
           builders = lib.mapAttrs (_: m: m.settings.maxJobs) roles.builder.machines;
           userName = lib.liberion.identity.user;
-          host = name: "${name}.${config.clan.core.settings.domain}";
+          host = lib.liberion.hostName config.clan.core.settings.domain;
           port = lib.liberion.identity.sshPort;
           sshKey = generators.user-ssh.files.id_ed25519.path;
           features = [
@@ -43,7 +43,15 @@
           ];
           machineLine =
             name: maxJobs:
-            "ssh-ng://${userName}@${host name}:${toString port} x86_64-linux ${sshKey} ${toString maxJobs} 1 ${lib.concatStringsSep "," features} - -";
+            let
+              endpoint = lib.liberion.sshEndpoint {
+                domain = config.clan.core.settings.domain;
+                inherit name port;
+                user = userName;
+                scheme = "ssh-ng";
+              };
+            in
+            "${endpoint} x86_64-linux ${sshKey} ${toString maxJobs} 1 ${lib.concatStringsSep "," features} - -";
         in
         {
           assertions = [
@@ -86,7 +94,12 @@
           programs.ssh.knownHosts = lib.mapAttrs' (
             name: _:
             lib.nameValuePair "${name}-builder" {
-              hostNames = [ "[${host name}]:${toString port}" ];
+              hostNames = [
+                (lib.liberion.bracketedHostPort {
+                  domain = config.clan.core.settings.domain;
+                  inherit name port;
+                })
+              ];
               publicKey = lib.liberion.varValue "per-machine/${name}/openssh/ssh.id_ed25519.pub";
             }
           ) builders;

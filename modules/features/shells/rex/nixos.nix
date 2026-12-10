@@ -8,7 +8,13 @@ in
   users.users.${user}.linger = true;
 
   programs.ssh.knownHosts.beirut = lib.mkIf (builtins.elem machine.name peers) {
-    hostNames = [ "[beirut.${domain}]:${toString sshPort}" ];
+    hostNames = [
+      (lib.liberion.bracketedHostPort {
+        inherit domain;
+        name = "beirut";
+        port = sshPort;
+      })
+    ];
     publicKey = keys.beirutHost;
   };
 }

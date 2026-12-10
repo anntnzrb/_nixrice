@@ -226,6 +226,37 @@ let
       );
       expected = [ "peer" ];
     };
+    testHostName = {
+      expr = lib.liberion.hostName "example.com" "beirut";
+      expected = "beirut.example.com";
+    };
+    testSshEndpointDefaultScheme = {
+      expr = lib.liberion.sshEndpoint {
+        domain = "example.com";
+        name = "beirut";
+        user = "alice";
+        port = 2222;
+      };
+      expected = "ssh://alice@beirut.example.com:2222";
+    };
+    testSshEndpointSshNgScheme = {
+      expr = lib.liberion.sshEndpoint {
+        domain = "example.com";
+        name = "beirut";
+        user = "alice";
+        port = 22;
+        scheme = "ssh-ng";
+      };
+      expected = "ssh-ng://alice@beirut.example.com:22";
+    };
+    testBracketedHostPort = {
+      expr = lib.liberion.bracketedHostPort {
+        domain = "example.com";
+        name = "beirut";
+        port = 2222;
+      };
+      expected = "[beirut.example.com]:2222";
+    };
     testDarwinHomebrewApps = {
       expr = lib.liberion.darwin.homebrewApps [ "firefox" "brave" ] {
         inputs.self.darwinModules.homebrew = "homebrew-module";

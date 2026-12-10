@@ -33,6 +33,26 @@ let
   adminAgeKeys =
     machines:
     [ identity.keys.adminAge ] ++ adminValues machines "admin-age/key.pub";
+
+  hostName = domain: name: "${name}.${domain}";
+
+  sshEndpoint =
+    {
+      domain,
+      name,
+      port,
+      scheme ? "ssh",
+      user,
+    }:
+    "${scheme}://${user}@${hostName domain name}:${toString port}";
+
+  bracketedHostPort =
+    {
+      domain,
+      name,
+      port,
+    }:
+    "[${hostName domain name}]:${toString port}";
 in
 {
   inherit
@@ -42,6 +62,9 @@ in
     varValue
     adminValues
     adminAgeKeys
+    hostName
+    sshEndpoint
+    bracketedHostPort
     ;
 
   authorizedKeys = [
