@@ -46,6 +46,7 @@
           {
             nativeBuildInputs = [
               pkgs.basedpyright
+              pkgs.git
               pkgs.openssl
             ];
           }

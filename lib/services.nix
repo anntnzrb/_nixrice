@@ -421,14 +421,13 @@ let
     }:
     { config, pkgs, ... }@args:
     let
-      updater = pkgs.writeShellApplication {
+      updater = pythonScript pkgs {
         name = "update-${name}";
+        script = root + "/lib/git-checkout.py";
         runtimeInputs = with pkgs; [
-          coreutils
           git
           openssh
         ];
-        text = builtins.readFile ./git-checkout.sh;
       };
     in
     userJob {
