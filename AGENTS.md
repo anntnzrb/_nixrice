@@ -186,8 +186,10 @@ Module layout, so every file reads the same:
   inside the function that owns them. Do not hoist module arguments out of
   their scope or add aliases for short, single-use expressions.
 - Helper and data files a module imports explicitly follow the head rule only
-- `checks.style` (`scripts/style/`) enforces head and key ordering in `just check`;
-  feature boundaries and extraction choices require review
+- `checks.style` (`scripts/style/`) enforces head and key ordering, and that
+  relative paths match file name case (macOS would accept a wrong one that
+  fails on Linux), in `just check`; feature boundaries and extraction choices
+  require review
 
 Helpers live in `lib/` (`lib.liberion`, assembled in `lib/default.nix`); read it before writing a
 module, its exports are the list, not this file. Prefer precise types (`enum`,

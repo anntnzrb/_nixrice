@@ -219,3 +219,20 @@ def test_explicit_helper_calls(tmp_path: Path, call: str) -> None:
     result = run_check(tmp_path, files)
     assert result.returncode == 1
     assert "homes/data.nix:1: rule 1" in result.stderr
+
+
+def test_path_case_must_match_the_file(tmp_path: Path) -> None:
+    """A wrong case works on macOS and breaks Linux, so it is rejected anywhere."""
+    files = {
+        "modules/features/example/home.nix": (
+            "{ a = ./docs/readme.md; b = ./absent.txt; c = ./readme.md/x; }"
+        ),
+        "modules/features/example/docs/readme.md": "",
+        "modules/features/example/readme.md": "",
+    }
+    result = run_check(tmp_path, files)
+    assert result.returncode == 0, result.stderr
+    files["modules/features/example/home.nix"] = "{\n a = ./docs/README.md; }"
+    result = run_check(tmp_path, files)
+    assert result.returncode == 1
+    assert "modules/features/example/home.nix:2: rule 4" in result.stderr

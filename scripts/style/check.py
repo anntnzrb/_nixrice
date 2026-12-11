@@ -197,6 +197,34 @@ def check_arguments(root: Node, path: Path) -> list[str]:
     return errors
 
 
+def check_path_case(root: Node, path: Path, repository: Path) -> list[str]:
+    """Find relative path literals whose case differs from the file's name.
+
+    macOS file systems ignore case, so such a path only fails on Linux.
+
+    Returns:
+        Path case violations.
+    """
+    errors: list[str] = []
+    for node in walk(root):
+        if node.type != "path_expression" or not text(node).startswith("./"):
+            continue
+        directory = repository / path.parent
+        for part in Path(text(node)).parts:
+            entries = (
+                [entry.name for entry in directory.iterdir()]
+                if directory.is_dir()
+                else []
+            )
+            if part not in entries:
+                if part.casefold() in {entry.casefold() for entry in entries}:
+                    rule = "rule 4: path literals must match the file name's case"
+                    errors.append(f"{path}:{node.start_point.row + 1}: {rule}")
+                break
+            directory /= part
+    return errors
+
+
 def check_module(root: Node, path: Path) -> list[str]:
     """Check only the module's outer function, let bindings and attribute set.
 
@@ -310,6 +338,7 @@ def main() -> int:
             continue
         trees[relative] = parsed
         errors.extend(check_arguments(parsed, relative))
+        errors.extend(check_path_case(parsed, relative, root))
     helpers = {
         helper
         for path, tree in trees.items()
