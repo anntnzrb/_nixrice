@@ -1,0 +1,1 @@
+- A client machine must carry the `admin` tag BEFORE the `client` role is added: client authentication reuses the admin user's `user-ssh` vars key, so adding the role to a machine that only later gets the tag fails evaluation (the module asserts the tag).
