@@ -31,7 +31,7 @@ esac
 flake="path:$(cd "${1:-.}" && pwd -P)"
 probes="$(cd "$(dirname "$0")" && pwd)/probes.nix"
 workers="${PROBE_WORKERS:-$(getconf NPROCESSORS_ONLN 2>/dev/null || getconf _NPROCESSORS_ONLN)}"
-max_memory="${PROBE_MAX_MEMORY:-2048}"
+max_memory="${PROBE_MAX_MEMORY:-8192}"
 
 eval_jobs() {
     if command -v nix-eval-jobs >/dev/null 2>&1; then
