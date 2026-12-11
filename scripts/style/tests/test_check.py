@@ -241,17 +241,41 @@ def test_path_case_must_match_the_file(tmp_path: Path) -> None:
 def test_file_names_must_not_repeat_their_directory(tmp_path: Path) -> None:
     """The directory scopes a module file, so a matching prefix is redundant."""
     files = {
-        "modules/features/example/tool.sh": "",
+        "modules/features/example/tool.py": "",
         "modules/features/example/example/example.hs": "",
-        "modules/features/example/example-data/tool.sh": "",
+        "modules/features/example/example-data/tool.py": "",
     }
     result = run_check(tmp_path, files)
     assert result.returncode == 0, result.stderr
-    files["modules/features/example/example-tool.sh"] = ""
-    files["modules/features/example/example_tool.py"] = ""
+    files["modules/features/example/example-tool.py"] = ""
+    files["modules/features/example/example_tool.nix"] = ""
     result = run_check(tmp_path, files)
     assert result.returncode == 1
     rule = "rule 5: file names must not repeat their directory's name"
-    assert f"modules/features/example/example-tool.sh:1: {rule}" in result.stderr
-    assert f"modules/features/example/example_tool.py:1: {rule}" in result.stderr
+    assert f"modules/features/example/example-tool.py:1: {rule}" in result.stderr
+    assert f"modules/features/example/example_tool.nix:1: {rule}" in result.stderr
     assert "example-data" not in result.stderr
+
+
+def test_scripts_are_python_except_the_nix_bootstrap(tmp_path: Path) -> None:
+    """Any shell script fails, wherever it lives, except bin/nix-install.sh."""
+    files = {
+        "bin/nix-install.sh": "true\n",
+        ".git/hooks/pre-push.sh": "true\n",
+        "modules/features/example/tool.py": "",
+    }
+    result = run_check(tmp_path, files)
+    assert result.returncode == 0, result.stderr
+    files["modules/features/example/glue.sh"] = "true\n"
+    files["scripts/ci/build.sh"] = "true\n"
+    files["modules/features/example/tests/fake.sh"] = "true\n"
+    result = run_check(tmp_path, files)
+    assert result.returncode == 1
+    rule = "rule 6: scripts are Python, not shell"
+    for path in (
+        "modules/features/example/glue.sh",
+        "scripts/ci/build.sh",
+        "modules/features/example/tests/fake.sh",
+    ):
+        assert f"{path}:1: {rule}" in result.stderr
+    assert "nix-install" not in result.stderr

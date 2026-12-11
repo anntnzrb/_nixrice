@@ -243,6 +243,28 @@ def check_file_names(repository: Path) -> list[str]:
     ]
 
 
+# Installs Nix on a machine that has no Nix Python to run anything else.
+SHELL_ALLOWED = frozenset({"bin/nix-install.sh"})
+
+
+def check_shell_scripts(repository: Path) -> list[str]:
+    """Find shell scripts; logic belongs in Python.
+
+    basedpyright, Ruff and branch coverage check Python, while shellcheck only
+    lints shell, so every script is Python except the Nix bootstrap.
+
+    Returns:
+        Shell script violations.
+    """
+    rule = "rule 6: scripts are Python, not shell"
+    found = (
+        path.relative_to(repository).as_posix()
+        for path in sorted(repository.rglob("*.sh"))
+        if ".git" not in path.relative_to(repository).parts
+    )
+    return [f"{path}:1: {rule}" for path in found if path not in SHELL_ALLOWED]
+
+
 def check_module(root: Node, path: Path) -> list[str]:
     """Check only the module's outer function, let bindings and attribute set.
 
@@ -376,6 +398,7 @@ def main() -> int:
         ):
             errors.extend(check_module(trees[path], path))
     errors.extend(check_file_names(root))
+    errors.extend(check_shell_scripts(root))
     if errors:
         print("\n".join(errors), file=sys.stderr)
         return 1

@@ -23,7 +23,7 @@ modules/
 machines/<name>/             flat: configuration.nix, readme.md, optional home.nix, facter.json or hardware.nix, disk.nix, machine-only package files
 homes/                       standalone Home Manager configs (hosts without a managed system)
 overlays/                    the flake overlay
-tests/                       `just test`; probe-errors.txt for `just probes`; tests/ci shell tests of the CI scripts
+tests/                       `just test`; probe-errors.txt for `just probes`
 scripts/ci/                  everything behind the `just` gates and CI
 justfile                     tasks (`just` lists them)
 .github/                     workflows, Dependabot
@@ -241,10 +241,10 @@ JSON from Nix when bindings remove duplicated values, but keep executable
 JavaScript and artwork as source files.
 
 Paths never climb parent directories (the `no-parent-paths` hook rejects it in
-`.nix` and `.sh`). Siblings use `./x`. Anything else is anchored at the repo
-root: a feature through `inputs.self.<class>Modules.<name>`, any other file
-through `self + "/path"` (`inputs.self` in Home Manager), `lib/` through its
-`root` argument, shell scripts through a root argument or
+`.nix` and `.sh`). Siblings use `./x`. Anything else is anchored at the
+repo root: a feature through `inputs.self.<class>Modules.<name>`, any other
+file through `self + "/path"` (`inputs.self` in Home Manager), `lib/` through
+its `root` argument, scripts through a root argument or
 `git rev-parse --show-toplevel`.
 
 In-repo Clan services: `modules/services/<name>/default.nix`
@@ -253,14 +253,25 @@ In-repo Clan services: `modules/services/<name>/default.nix`
 `inventory.instances.<name>` with `module = { input = "self"; name = "<name>"; };`.
 
 ### Scripts
-Python for anything with logic, Bash for glue; another language needs a
-reason written in its PR. A script lives beside the module that runs it; a
-tool several modules share becomes its own package.
+Scripts are Python; another language needs a reason written in its PR.
+Agents maintain this repository, so scripts use the language whose gates
+catch their mistakes: basedpyright, Ruff and branch coverage check Python,
+shellcheck only lints shell. `checks.style` rejects every `.sh` except
+`bin/nix-install.sh`, which installs Nix where no Nix Python exists yet.
+Inline `writeShellScript` snippets of a few lines without branching stay in
+Nix. A script lives beside the module that runs it; a tool several modules
+share becomes its own package.
 
 - Python runs only through `lib.liberion.pythonScript pkgs { name; script;
-  libraries; }`: the nixpkgs `python3`, third-party packages from
-  `python3Packages`. A package missing from nixpkgs is the point to evaluate
-  uv2nix, not a hand-pinned wheel
+  libraries; runtimeInputs; runtimeEnv; }`: the nixpkgs `python3`,
+  third-party packages from `python3Packages`, external executables on PATH
+  through `runtimeInputs` and fixed configuration through named `runtimeEnv`
+  values rather than long positional argument lists. A package missing from
+  nixpkgs is the point to evaluate uv2nix, not a hand-pinned wheel
+- `lib/liberion.py` ships beside every `pythonScript` as `import liberion`:
+  JSON aliases and parsing, atomic writes, file locks and owned-state
+  reconciliation. Grep it before writing any of those; a contract a second
+  script repeats moves there with its callers in the same change
 - Tests live in `tests/` beside the script and drive it through its real
   entry point; fakes stand in only for the network, the clock and external
   executables. Shared pytest fixtures and helpers (loopback servers,
@@ -270,19 +281,13 @@ tool several modules share becomes its own package.
 - The root `pyproject.toml` holds tool configuration only. Ruff (`ALL`,
   preview) runs through treefmt; `checks.python` runs basedpyright (`all`)
   over every `.py`, then pytest under coverage with 100% branch coverage of
-  everything below `modules/`. No `# type: ignore`, `# pyright: ignore` or
-  `# pragma: no cover`; a `# noqa` names a real Ruff code and a reason; a new
-  ignore goes in `pyproject.toml` with the reason in its PR. In the dev shell:
-  `pytest`, `basedpyright`, `ruff check`
-- Shell is a `writeShellApplication` (shellcheck and strict options at build
-  time), with the body in a `.sh` file beside the module once it holds logic.
-  `writeShellScript` only for a few lines without branching. When shellcheck
-  SC2310/SC2312 fires on a command substitution in a condition, extract it
-  into a variable on its own line instead of a disable directive; a disable
-  needs the real reason in its comment
-- Pass fixed wrapper configuration through named `writeShellApplication.runtimeEnv`
-  values rather than long positional argument lists. Keep command-line arguments
-  for inputs callers actually vary.
+  `lib/`, `modules/`, `scripts/ci/` and `scripts/style/`. No `# type: ignore`,
+  `# pyright: ignore` or `# pragma: no cover`; a `# noqa` names a real Ruff
+  code and a reason; a new ignore goes in `pyproject.toml` with the reason in
+  its PR. In the dev shell: `pytest`, `basedpyright`, `ruff check`
+- CI entry points run on runners through Nix's interpreter
+  (`nix run --inputs-from path:. nixpkgs#python3 -- scripts/ci/...`); never
+  rely on a runner's system Python
 - User services use `lib.liberion.userService`; scheduled one-shot jobs use
   `userJob`. Express lifecycle policy through their supported inputs rather than
   stripping generated module attributes. Keep service-specific conditions local.
@@ -386,9 +391,9 @@ Evaluation reads the working tree through `path:.`, so new files count without
 - `just test`: run `tests/` (lib discovery + every machine keeps fleet SSH access); fast
 - `just report [ref]`: what your change does to each machine and home (packages, files, services, users, env, PATH order, and the names of derivations whose own text or sources changed) versus `ref`; empty = no behaviour change; minutes
 - `just snap`: print every machine/home drvPath, archived and unbuilt ones included, a quick "does it still evaluate"; fast. Build exclusions are the default of `scripts/ci/targets.nix`; evaluation checks pass `all = true`
-- `just probes`: locally import every feature into a real host with `nix-eval-jobs`; `probes.nix` takes `target`/`part`/`parts` so the run can shard (`probe.sh` validates `part < parts`, `probe-plan.sh` generates the CI matrix); fails if the set that does not evaluate differs from `tests/probe-errors.txt` (`PROBE_WORKERS`, default one per core; `PROBE_MAX_MEMORY`); slow
+- `just probes`: locally import every feature into a real host with `nix-eval-jobs`; `probes.nix` takes `target`/`part`/`parts` so the run can shard (`ci.py probe` validates `part < parts`, `ci.py probe-plan` generates the CI matrix); fails if the set that does not evaluate differs from `tests/probe-errors.txt` (`PROBE_WORKERS`, default one per core; `PROBE_MAX_MEMORY`); slow
 - `just drvdiff [ref]`: prove a pure refactor, machine, home **and** per-feature drvPaths identical to `ref` (the only check covering features no machine uses); slow
-- `just check`: the CI `check` job: flake-checker, the probe sharding test, one `nix flake check` (formatting, lint hooks, tests; `--all-systems` on Linux), the x86_64-linux Python check (basedpyright, pytest, coverage; a Mac needs a Linux builder for it), `clan vars check`; minutes
+- `just check`: the CI `check` job: flake-checker, a darwin and home evaluation snapshot, one `nix flake check` (formatting, lint hooks, tests; `--all-systems` on Linux), the x86_64-linux Python check (basedpyright, pytest, coverage; a Mac needs a Linux builder for it), `clan vars check`; minutes
 - `just fmt`: treefmt (`flake/dev.nix`: nixfmt, shfmt, just); use this, not `nixpkgs#nixfmt`; fast
 - `just build-all`: build every machine and home this platform can build, nothing is activated; very slow, needs disk
 
@@ -483,7 +488,7 @@ Deploys are supervised: the owner agrees, agents may execute.
 
 ### CI (`.github/workflows/`)
 - `ci.yml`: `just check` (Linux; it evaluates darwin too), then
-  `probe-plan.sh` reads the shard count from `scripts/ci/parts.nix` and
+  `ci.py probe-plan` reads the shard count from `scripts/ci/parts.nix` and
   generates a dynamic matrix of target-based probe shards (sorted module
   names alternate across shards) run by `probe-shards`, gated by the required
   `probes` job; on PRs the `just report` summary against the base branch.
@@ -494,13 +499,13 @@ Deploys are supervised: the owner agrees, agents may execute.
   `COPYING`) skip it; PRs always run it because the `dev` ruleset requires
   `check`, `probes` and `builds`, and a path-filtered required check never
   reports and blocks merge
-- `build.yml`: `scripts/ci/build-plan.sh` lists the targets from
+- `build.yml`: `ci.py build-plan` lists the targets from
   `scripts/ci/targets.nix` missing from the Cachix cache; each builds on its
   own runner and is pushed. Nothing uncached = nothing built. Dev shells are
   targets too so sandboxes substitute `clan-cli`
 - `deploy.yml`: after a successful `build.yml` push run on `dev` (or a manual
   dispatch), the `ci` job waits for the `ci.yml` push run of the same commit
-  and stops the deploy unless it passed. `scripts/ci/deploy-spec.sh` maps each machine in the
+  and stops the deploy unless it passed. `ci.py deploy-spec` maps each machine in the
   `cachix-deploy` `agent` role (`clan.nix`) to its target from
   `deploy-targets.nix` and fails if any is missing from the cache, so agents
   only ever substitute. The `activate` job waits for approval in the
@@ -518,10 +523,10 @@ Deploys are supervised: the owner agrees, agents may execute.
   (write token + untrusted content)
 - `flake-checker` runs without `--check-outdated`: nixpkgs freshness belongs to
   Dependabot, not unrelated PRs
-- `scripts/ci/*.sh` run under dash on Ubuntu runners: no `pipefail`, so capture
-  `nix eval` into a variable before piping; no `sort -s`. Scripts holding temp
-  state define `cleanup()` then source `scripts/ci/cleanup.sh` (traps EXIT and
-  re-raises HUP/INT/TERM, which dash would skip)
+- `scripts/ci/ci.py` is one Python CLI (`ci.py <subcommand>`) that `justfile`
+  and the workflows run through `nix run --inputs-from path:. nixpkgs#python3`;
+  temporary state is removed by `try`/`finally` plus signal handlers that
+  re-raise HUP/INT/TERM
 - Waiting on a PR: one blocking `gh pr checks <N> --watch --interval 60`
   with a shell timeout, never sleep loops. Give checks a moment to register
   right after `gh pr create`. A run that looks stuck: inspect
