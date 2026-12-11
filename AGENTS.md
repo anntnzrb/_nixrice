@@ -345,7 +345,11 @@ share becomes its own package.
 
 ### darwin patterns
 - launchd opens `StandardOutPath`/`StandardErrorPath` eagerly: create
-  state/log dirs in a `home.activation` step first
+  state/log dirs in a `home.activation` step first. User jobs and services
+  log to `~/Library/Logs/<name>.log` through `lib.liberion.launchdLog`; the
+  nightly `maintenance` task `logs` trims them in place (same inode, so
+  launchd's open O_APPEND descriptor keeps working). Never rotate them by
+  rename
 - launchd agents need executables that survive generations: stage them at a
   stable path instead of a store path. Launch GUI apps via `/usr/bin/open -a`
 - Wrap store executables in `/bin/wait4path /nix/store` (nix-darwin `command`)

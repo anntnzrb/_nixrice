@@ -14,6 +14,11 @@ let
     script = ./scratch.py;
   };
 
+  logs = lib.liberion.pythonScript pkgs {
+    name = "logs";
+    script = ./logs.py;
+  };
+
   runner = pkgs.writeShellScript "maintenance-runner" ''
     set -u
     failed=0
@@ -44,13 +49,33 @@ in
     })
   ];
 
-  options.liberion.maintenance.tasks = mkOpt' (lib.types.attrsOf (
-    lib.types.submodule {
-      options = {
-        command = mkReq' (lib.types.listOf lib.types.str);
-      };
-    }
-  )) { };
+  options.liberion.maintenance = {
+    tasks = mkOpt' (lib.types.attrsOf (
+      lib.types.submodule {
+        options = {
+          command = mkReq' (lib.types.listOf lib.types.str);
+        };
+      }
+    )) { };
+
+    logs = {
+      maxBytes = mkOpt' lib.types.ints.positive (5 * 1024 * 1024);
+      keepBytes = mkOpt' lib.types.ints.positive (1024 * 1024);
+    };
+  };
 
   config.liberion.maintenance.tasks.scratch.command = [ (lib.getExe scratch) ];
+
+  config.liberion.maintenance.tasks.logs =
+    lib.mkIf pkgs.stdenv.hostPlatform.isDarwin
+      {
+        command = [
+          (lib.getExe logs)
+          "${config.home.homeDirectory}/Library/Logs"
+          "--max-bytes"
+          (toString cfg.logs.maxBytes)
+          "--keep-bytes"
+          (toString cfg.logs.keepBytes)
+        ];
+      };
 }
