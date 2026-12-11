@@ -65,15 +65,14 @@ let
     |> lib.sort lib.lessThan
     |> lib.concatLines
     |> pkgs.writeText "homebrew-declared-${kind}";
-  maintenance = pkgs.writeShellApplication {
+  maintenance = lib.liberion.pythonScript pkgs {
     name = "brew-maintenance";
-    runtimeInputs = [ pkgs.coreutils ];
+    script = ./maintenance.py;
     runtimeEnv = brewEnv // {
       BREW = "${brewPrefix}/bin/brew";
       DECLARED_CASKS = declared "casks" config.homebrew.casks;
       DECLARED_FORMULAE = declared "formulae" config.homebrew.brews;
     };
-    text = builtins.readFile ./maintenance.sh;
   };
 in
 {
