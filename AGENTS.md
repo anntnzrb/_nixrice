@@ -403,6 +403,7 @@ Evaluation reads the working tree through `path:.`, so new files count without
   - `dupes <t>`: one name-version built several ways (`sameName`, differing inputs) and one package at several versions (`versions`), with wasted bytes
   - `graph <t> [--from pkg] [--depth n]`: nodes and edges below a path, for tree questions
   - `diff <old> <new>`: version and size changes between closures (`dix`), e.g. two `/nix/var/nix/profiles/system-*-link`
+  - `inputs`: upstreams locked more than once in `flake.lock` and lock nodes per root input; a duplicate is a missing `follows`
 
 - Before handing off any change: `just report` (state the result), then `just check`
 - Before pushing a change to `modules/`, `lib/` or `scripts/ci/`, also

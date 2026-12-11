@@ -293,6 +293,59 @@ def test_diff_merges_dix_json_with_resolved_paths(env: dict[str, str]) -> None:
 
 
 def test_inputs_finds_duplicate_upstreams_and_follows(
+    env: dict[str, str], tmp_path: Path
+) -> None:
+    lock = {
+        "root": "root",
+        "nodes": {
+            "root": {
+                "inputs": {"nixpkgs": ["clan", "nixpkgs"], "clan": "clan", "hm": "hm"}
+            },
+            "clan": {
+                "inputs": {"nixpkgs": "nixpkgs", "self": ["clan"]},
+                "locked": {"type": "git", "url": "https://git.clan.lol/clan/clan-core"},
+            },
+            "nixpkgs": {
+                "locked": {
+                    "type": "github",
+                    "owner": "NixOS",
+                    "repo": "nixpkgs",
+                    "rev": "r1",
+                }
+            },
+            "hm": {
+                "inputs": {"nixpkgs": "nixpkgs_2"},
+                "locked": {
+                    "type": "github",
+                    "owner": "nix-community",
+                    "repo": "home-manager",
+                },
+            },
+            "nixpkgs_2": {
+                "locked": {
+                    "type": "github",
+                    "owner": "nixos",
+                    "repo": "nixpkgs",
+                    "rev": "r2",
+                }
+            },
+        },
+    }
+    _ = (tmp_path / "flake.lock").write_text(json.dumps(lock), encoding="utf-8")
+    report = ok(env, "inputs")
+    assert report["nodes"] == 5
+    (dupe,) = rows(report, "duplicates")
+    assert dupe["source"] == "github:nixos/nixpkgs"
+    assert sorted(cast("list[str]", names(cast("Rows", dupe["nodes"]), "node"))) == [
+        "nixpkgs",
+        "nixpkgs_2",
+    ]
+    inputs = {i["name"]: i for i in rows(report, "inputs")}
+    assert inputs["nixpkgs"]["follows"] == "clan/nixpkgs"
+    assert inputs["clan"]["nodes"] == 2
+    assert inputs["hm"]["nodes"] == 2
+
+
 def test_cli_requires_a_subcommand(env: dict[str, str]) -> None:
     done = closure(env)
     assert done.returncode == 2

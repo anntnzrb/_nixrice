@@ -60,6 +60,20 @@ class Target(TypedDict):
     out: str
 
 
+class LockNode(TypedDict, total=False):
+    """One node of ``flake.lock``."""
+
+    inputs: dict[str, str | list[str]]
+    locked: dict[str, str | int]
+
+
+class Lock(TypedDict):
+    """The ``flake.lock`` document."""
+
+    nodes: dict[str, LockNode]
+    root: str
+
+
 @dataclass(frozen=True, slots=True)
 class Closure:
     """A store path's runtime closure as a reference graph keyed by store name."""
@@ -464,6 +478,64 @@ def cmd_diff(old: str, new: str) -> dict[str, Json]:
         json.loads(run(["dix", "diff", "--output=json", old_path, new_path])),
     )
     return {"old": old_path, "new": new_path, **report}
+
+
+def identity(locked: dict[str, str | int]) -> str:
+    """Name the upstream a lock node pins, independent of the revision.
+
+    Returns:
+        ``<type>:<owner>/<repo>`` for forges, the URL otherwise.
+    """
+    if "owner" in locked:
+        return f"{locked['type']}:{locked['owner']}/{locked['repo']}".lower()
+    return str(locked.get("url", locked["type"]))
+
+
+def cmd_inputs(lock_file: Path) -> dict[str, Json]:
+    """Duplicated upstreams and per-input weight in flake.lock.
+
+    Returns:
+        Node count, upstreams locked more than once and, per root input,
+        whether it follows another and how many lock nodes it brings.
+    """
+    lock = cast("Lock", json.loads(lock_file.read_text(encoding="utf-8")))
+    nodes = lock["nodes"]
+    groups: dict[str, list[Json]] = defaultdict(list)
+    for node_name, node in nodes.items():
+        if "locked" in node:
+            locked = node["locked"]
+            groups[identity(locked)].append({
+                "node": node_name,
+                "rev": str(locked.get("rev", locked.get("narHash", ""))),
+            })
+
+    def own(node_name: str) -> set[str]:
+        seen = {node_name}
+        stack = [node_name]
+        while stack:
+            for ref in nodes[stack.pop()].get("inputs", {}).values():
+                if isinstance(ref, str) and ref not in seen:
+                    seen.add(ref)
+                    stack.append(ref)
+        return seen
+
+    inputs: list[Json] = []
+    for input_name, ref in nodes[lock["root"]].get("inputs", {}).items():
+        if isinstance(ref, list):
+            inputs.append({"name": input_name, "follows": "/".join(ref), "nodes": 0})
+        else:
+            inputs.append({"name": input_name, "follows": None, "nodes": len(own(ref))})
+    inputs.sort(
+        key=lambda i: cast("int", cast("dict[str, Json]", i)["nodes"]), reverse=True
+    )
+    duplicates: list[Json] = [
+        {"source": source, "nodes": entries}
+        for source, entries in sorted(groups.items())
+        if len(entries) > 1
+    ]
+    return {"nodes": len(nodes), "duplicates": duplicates, "inputs": inputs}
+
+
 def parser() -> argparse.ArgumentParser:
     """Build the command-line interface.
 
@@ -503,6 +575,9 @@ def parser() -> argparse.ArgumentParser:
     diff = sub.add_parser("diff", help="version and size changes (dix)")
     _ = diff.add_argument("old", help=target_help)
     _ = diff.add_argument("new", help=target_help)
+
+    inputs = sub.add_parser("inputs", help="duplicated and heavy flake inputs")
+    _ = inputs.add_argument("--lock", type=Path, default=Path("flake.lock"))
     return top
 
 
@@ -540,6 +615,8 @@ def dispatch(args: argparse.Namespace) -> dict[str, Json]:
     match command:
         case "diff":
             return cmd_diff(cast("str", args.old), cast("str", args.new))
+        case "inputs":
+            return cmd_inputs(cast("Path", args.lock))
         case _:
             return inspect(command, args)
 
