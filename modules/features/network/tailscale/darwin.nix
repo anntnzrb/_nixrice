@@ -8,19 +8,14 @@ let
   cfg = config.liberion.network.tailscale;
   tailscalePackage = config.services.tailscale.package;
   stateFile = "/var/lib/liberion/tailscale-expose.json";
-  routeGuard = pkgs.writeShellApplication {
+  routeGuard = lib.liberion.pythonScript pkgs {
     name = "tailscale-route-guard";
-    runtimeInputs = [ pkgs.gawk ];
-    text = builtins.readFile ./route-guard.sh;
+    script = ./route-guard.py;
   };
-  reconcile = pkgs.writeShellApplication {
+  reconcile = lib.liberion.pythonScript pkgs {
     name = "tailscale-expose-reconcile";
-    runtimeInputs = [
-      pkgs.coreutils
-      pkgs.jq
-      tailscalePackage
-    ];
-    text = builtins.readFile ./reconcile.sh;
+    script = ./reconcile.py;
+    runtimeInputs = [ tailscalePackage ];
   };
   manifest = pkgs.writeText "tailscale-expose-owned.json" (
     cfg.expose
