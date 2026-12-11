@@ -402,6 +402,7 @@ Evaluation reads the working tree through `path:.`, so new files count without
   - `why <t> <pkg> [--precise]`: shortest chain from the root and direct referrers; `--precise` adds the files holding each reference
   - `dupes <t>`: one name-version built several ways (`sameName`, differing inputs) and one package at several versions (`versions`), with wasted bytes
   - `graph <t> [--from pkg] [--depth n]`: nodes and edges below a path, for tree questions
+  - `diff <old> <new>`: version and size changes between closures (`dix`), e.g. two `/nix/var/nix/profiles/system-*-link`
 
 - Before handing off any change: `just report` (state the result), then `just check`
 - Before pushing a change to `modules/`, `lib/` or `scripts/ci/`, also

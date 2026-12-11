@@ -452,6 +452,18 @@ def cmd_graph(closure: Closure, start: str | None, depth: int) -> dict[str, Json
     return {"root": closure.path(origin), "nodes": nodes, "edges": edges}
 
 
+def cmd_diff(old: str, new: str) -> dict[str, Json]:
+    """Version and size changes between two closures, from ``dix``.
+
+    Returns:
+        dix's JSON with the resolved paths.
+    """
+    old_path, new_path = resolve(old), resolve(new)
+    report = cast(
+        "dict[str, Json]",
+        json.loads(run(["dix", "diff", "--output=json", old_path, new_path])),
+    )
+    return {"old": old_path, "new": new_path, **report}
 def parser() -> argparse.ArgumentParser:
     """Build the command-line interface.
 
@@ -488,6 +500,9 @@ def parser() -> argparse.ArgumentParser:
     _ = graph.add_argument("--from", dest="start", help="package to start from")
     _ = graph.add_argument("--depth", type=int, default=1)
 
+    diff = sub.add_parser("diff", help="version and size changes (dix)")
+    _ = diff.add_argument("old", help=target_help)
+    _ = diff.add_argument("new", help=target_help)
     return top
 
 
@@ -523,6 +538,8 @@ def dispatch(args: argparse.Namespace) -> dict[str, Json]:
     """
     command = cast("str", args.command)
     match command:
+        case "diff":
+            return cmd_diff(cast("str", args.old), cast("str", args.new))
         case _:
             return inspect(command, args)
 

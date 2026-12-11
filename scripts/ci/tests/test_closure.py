@@ -282,8 +282,16 @@ def test_failures_are_json_errors(env: dict[str, str]) -> None:
     missing = env | {"CLOSURE_JSON": "/missing"}
     assert "nix path-info failed" in error(missing, "size", "current")
     no_dix = env | {"PATH": "/nonexistent"}
+    assert "dix is not on PATH" in error(no_dix, "diff", "/a", "/b")
+
 
 def test_diff_merges_dix_json_with_resolved_paths(env: dict[str, str]) -> None:
+    report = ok(env, "diff", "current", "/nix/store/old")
+    assert report["old"] == "/run/current-system"
+    assert report["new"] == "/nix/store/old"
+    assert report["size_new"] == 5
+
+
 def test_inputs_finds_duplicate_upstreams_and_follows(
 def test_cli_requires_a_subcommand(env: dict[str, str]) -> None:
     done = closure(env)

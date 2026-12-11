@@ -55,6 +55,10 @@ snap:
 drvdiff ref="HEAD":
     nix run --inputs-from path:. nixpkgs#python3 -- scripts/ci/ci.py drvdiff {{ ref }}
 
+# Closure facts as JSON; `just closure --help` lists the subcommands.
+closure *args:
+    @nix shell --inputs-from path:. nixpkgs#python3 nixpkgs-unstable#dix -c python3 scripts/ci/closure.py {{ args }}
+
 build-all:
     nix run --inputs-from path:. nixpkgs#python3 -- scripts/ci/ci.py build
 
