@@ -16,14 +16,14 @@ The journey begins around _2019_-ish, back when I was a complete novice in the
 _\*nix_ world. The way I used to manage my configurations originally was by
 emulating the `~/` directory structure in the git repository; plain `cp`. _Luke
 Smith_ was the individual who introduced me the _\*nix_ world via his
-[humurous](https://www.youtube.com/watch?v=DB6UWGeNePk),
+[humorous](https://www.youtube.com/watch?v=DB6UWGeNePk),
 [sarcastic](https://www.youtube.com/watch?v=GJ_v31qktSk) yet
 [informational](https://www.youtube.com/watch?v=NzD2UdQl5Gc) videos hosted on
 [his YouTube channel](https://www.youtube.com/@LukeSmithxyz/videos), also hosted
 at any _libre-whatever_ platform. More on this on the
-[Acknoledgments](#acknoledgments) section.
+[Acknowledgments](#-acknowledgments) section.
 
-**NOTE**: Consider reading the [🧪 Disclaimer](#disclaimer) section.
+**NOTE**: Consider reading the [🧪 Disclaimer](#-disclaimer) section.
 
 ## 🙏 Acknowledgments
 
