@@ -19,31 +19,20 @@ let
     script = ./logs.py;
   };
 
-  runner = pkgs.writeShellScript "maintenance-runner" ''
-    set -u
-    failed=0
-    ${
-      builtins.attrNames cfg.tasks
-      |> map (name: ''
-        echo "maintenance: [${name}] running..."
-        if ${lib.escapeShellArgs cfg.tasks.${name}.command}; then
-          echo "maintenance: [${name}] ok"
-        else
-          echo "maintenance: [${name}] failed (exit $?)" >&2
-          failed=1
-        fi
-      '')
-      |> lib.concatStringsSep "\n"
-    }
-    exit "$failed"
-  '';
+  runner = lib.liberion.pythonScript pkgs {
+    name = "maintenance-runner";
+    script = ./runner.py;
+    runtimeEnv.MAINTENANCE_TASKS = builtins.toJSON (
+      builtins.mapAttrs (_: task: task.command) cfg.tasks
+    );
+  };
 in
 {
   imports = [
     (lib.liberion.userJob {
       name = "maintenance";
       description = "Reclaim package caches and stale scratch";
-      command = [ "${runner}" ];
+      command = [ (lib.getExe runner) ];
       schedule = "nightly";
       timeout = 1800;
     })
