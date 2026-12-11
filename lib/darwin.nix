@@ -35,10 +35,9 @@
     apps:
     { pkgs, ... }:
     let
-      approval = pkgs.writeShellApplication {
+      approval = lib.liberion.pythonScript pkgs {
         name = "gatekeeper-approval";
-        runtimeInputs = [ pkgs.findutils ];
-        text = builtins.readFile ./gatekeeper-approval.sh;
+        script = ./gatekeeper-approval.py;
       };
     in
     {
