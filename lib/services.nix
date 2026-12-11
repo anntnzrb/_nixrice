@@ -419,6 +419,8 @@ in
   inherit
     userPath
     agentsSync
+    systemdEnv
+    launchdLabel
     pythonScript
     userJob
     userService

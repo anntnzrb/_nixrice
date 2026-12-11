@@ -104,9 +104,7 @@ in
       lib.mkIf isLinux
         {
           text = lib.generators.toINI { listsAsDuplicateKeys = true; } {
-            Service.Environment = lib.mapAttrsToList (
-              name: value: "${name}=${value}"
-            ) telemetry;
+            Service.Environment = lib.liberion.systemdEnv telemetry;
           };
         };
     liberion.maintenance.tasks.t3.command = t3ctl ++ [ "prune" ] ++ flags;

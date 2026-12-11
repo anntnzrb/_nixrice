@@ -252,6 +252,21 @@ let
         "zadar"
       ];
     };
+    testSystemdEnv = {
+      expr = lib.liberion.systemdEnv {
+        PATH = "/usr/bin:/bin";
+        ZED = "1";
+      };
+      expected = [
+        "PATH=/usr/bin:/bin"
+        "ZED=1"
+      ];
+    };
+    testLaunchdLabel = {
+      expr = lib.liberion.launchdLabel "tailscale";
+      expected = "org.nix-community.home.tailscale";
+    };
+
     testHostName = {
       expr = lib.liberion.hostName "example.com" "beirut";
       expected = "beirut.example.com";
