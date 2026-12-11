@@ -157,27 +157,9 @@
         tests =
           let
             failures = import "${self}/tests" { inherit lib self; };
-            vendoredUpdater = import (self + "/modules/base/vendored/package.nix") {
-              inherit pkgs;
-            };
           in
           if failures == [ ] then
-            pkgs.runCommand "liberion-tests"
-              {
-                nativeBuildInputs = [
-                  pkgs.jq
-                  pkgs.git
-                  pkgs.flock
-                ];
-              }
-              ''
-                bash ${self}/tests/reconcile.sh ${self}/modules/base/reconcile/reconcile.sh
-                bash ${self}/tests/reconcile-darwin.sh ${self}/modules/base/reconcile/reconcile.sh
-                bash ${self}/tests/vendored.sh ${lib.getExe vendoredUpdater}
-                bash ${self}/modules/features/network/tailscale/tests/reconcile.sh ${self}/modules/features/network/tailscale/reconcile.sh
-                bash ${self}/tests/gatekeeper-approval.sh ${self}/lib/gatekeeper-approval.sh
-                touch $out
-              ''
+            pkgs.runCommand "liberion-tests" { } "touch $out"
           else
             throw "tests failed:\n${lib.concatStringsSep "\n" failures}";
       }

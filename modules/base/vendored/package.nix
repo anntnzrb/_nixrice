@@ -1,12 +1,9 @@
-{ pkgs }:
-pkgs.writeShellApplication {
+{ lib, pkgs }:
+lib.liberion.pythonScript pkgs {
   name = "vendored-update";
+  script = ./update.py;
   runtimeInputs = with pkgs; [
-    coreutils
-    findutils
-    flock
     git
     openssh
   ];
-  text = builtins.readFile ./update.sh;
 }

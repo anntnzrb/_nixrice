@@ -8,7 +8,7 @@ let
   home = config.home.homeDirectory;
   root = "${home}/src/vendored";
   command = "${home}/.local/bin/vendored-update";
-  updater = import ./package.nix { inherit pkgs; };
+  updater = import ./package.nix { inherit lib pkgs; };
 in
 {
   imports = [
