@@ -1,6 +1,0 @@
-[
-  "beirut"
-  "oulu"
-  "solna"
-  "zadar"
-]

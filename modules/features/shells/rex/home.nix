@@ -9,7 +9,10 @@ let
   inherit (lib.liberion.identity) sshPort user;
   machine = osConfig.clan.core.settings.machine.name or null;
   domain = osConfig.clan.core.settings.domain;
-  peers = import ./peers.nix;
+  peers = lib.liberion.fleetMembers inputs.self.clan.inventory.machines [
+    "archived"
+    "wsl"
+  ];
   remoteHosts = lib.remove machine peers;
   hostDeclarations = lib.concatMapStringsSep "\n" (
     host:

@@ -1,8 +1,16 @@
-{ config, lib, ... }:
+{
+  config,
+  inputs,
+  lib,
+  ...
+}:
 let
   inherit (lib.liberion.identity) keys sshPort user;
   inherit (config.clan.core.settings) domain machine;
-  peers = import ./peers.nix;
+  peers = lib.liberion.fleetMembers inputs.self.clan.inventory.machines [
+    "archived"
+    "wsl"
+  ];
 in
 {
   users.users.${user}.linger = true;

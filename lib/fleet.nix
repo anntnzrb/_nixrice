@@ -13,6 +13,16 @@ let
     removeAttrs machines [ self ]
     |> lib.filterAttrs (_: machine: !(isArchived machine));
 
+  fleetMembers =
+    machines: excludedTags:
+    machines
+    |> lib.filterAttrs (
+      _: machine:
+      !builtins.any (tag: builtins.elem tag (machine.tags or [ ])) excludedTags
+    )
+    |> lib.attrNames
+    |> lib.sort builtins.lessThan;
+
   varValue =
     path:
     let
@@ -58,6 +68,7 @@ in
   inherit
     isArchived
     fleetPeers
+    fleetMembers
     mdnsDomain
     varValue
     adminValues

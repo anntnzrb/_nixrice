@@ -290,6 +290,11 @@ tool several modules share becomes its own package.
   flags go in `extraSetFlags`
 - `desktop/session` exports `liberion.desktop.session.apps.*` as environment
   variables that window manager configs read; WM features import `session`
+- WM features set `liberion.desktop.xsession.launcher` instead of hardcoding
+  startx aliases; workspace 1-9 focus/move keybindings are generated with
+  `lib.liberion.wm.forWorkspaces`, never enumerated by hand
+- `shells/rex` peers derive from inventory via `lib.liberion.fleetMembers`
+  excluding the `archived` and `wsl` tags; there is no peers file
 - `network/dhcp` and NetworkManager are mutually exclusive (NM forces
   `networking.useDHCP = false`)
 - `hardware/disko-xfs` wipes its target device on install; use `/dev/disk/by-id`

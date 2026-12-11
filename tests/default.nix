@@ -226,6 +226,32 @@ let
       );
       expected = [ "peer" ];
     };
+    testFleetMembersRexPeers = {
+      expr =
+        lib.liberion.fleetMembers
+          {
+            accra.tags = [ "wsl" ];
+            beirut.tags = [ "admin" ];
+            incheon.tags = [ "archived" ];
+            munich.tags = [
+              "admin"
+              "archived"
+            ];
+            oulu.tags = [ "admin" ];
+            solna.tags = [ "admin" ];
+            zadar.tags = [ "admin" ];
+          }
+          [
+            "archived"
+            "wsl"
+          ];
+      expected = [
+        "beirut"
+        "oulu"
+        "solna"
+        "zadar"
+      ];
+    };
     testHostName = {
       expr = lib.liberion.hostName "example.com" "beirut";
       expected = "beirut.example.com";
