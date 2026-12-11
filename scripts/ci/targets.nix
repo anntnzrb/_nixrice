@@ -1,4 +1,7 @@
-{ flake }:
+{
+  all ? false,
+  flake,
+}:
 let
   f = builtins.getFlake flake;
   inherit (f.inputs.nixpkgs) lib;
@@ -15,8 +18,12 @@ let
     inherit (drv) system drvPath;
     out = drv.outPath;
   };
-  live = lib.filterAttrs (n: _: !(isArchived f.clan.inventory.machines.${n}));
-  excludedHomes = [ "${user}@wsl" ];
+  # CI builds and caches the live set; `all` is every configuration, for checks
+  # that only evaluate.
+  live = lib.filterAttrs (
+    n: _: all || !(isArchived f.clan.inventory.machines.${n})
+  );
+  excludedHomes = lib.optional (!all) "${user}@wsl";
 in
 lib.mapAttrsToList (
   n: c:

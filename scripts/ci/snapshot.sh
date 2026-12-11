@@ -18,7 +18,7 @@ here="$(cd "$(dirname "$0")" && pwd)"
 # eval-cache must stay off: path: flakes hash only the file list, not file
 # contents, so working-tree edits would not invalidate cached evals.
 targets="$(nix eval --impure --json --option eval-cache false --no-write-lock-file \
-    --expr "import ${here}/targets.nix { flake = \"${flake}\"; }")"
+    --expr "import ${here}/targets.nix { all = true; flake = \"${flake}\"; }")"
 
 printf '%s\n' "${targets}" | jq -r --argjson kinds "${kinds}" '
     def kind: .attr | split(".")[0] | sub("Configurations$"; "");
