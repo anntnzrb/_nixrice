@@ -19,8 +19,15 @@ flat() {
     printf '%s\n' "${rows}" | sort -u
 }
 
+derivations() {
+    nix eval --impure --json --option eval-cache false \
+        --expr "import ${here}/targets.nix { all = true; flake = \"path:$1\"; }"
+}
+
 flat "${tmp}/base" >"${tmp}/before"
 flat "${PWD}" >"${tmp}/after"
+derivations "${tmp}/base" >"${tmp}/before.json"
+derivations "${PWD}" >"${tmp}/after.json"
 
 diff "${tmp}/before" "${tmp}/after" >"${tmp}/diff" || test "$?" -eq 1
 sed -n 's/^< /- /p; s/^> /+ /p' "${tmp}/diff" \
@@ -37,3 +44,7 @@ sed -n 's/^< /- /p; s/^> /+ /p' "${tmp}/diff" \
             if (shown++ < 40) printf "- `%s %s`\n", sign, $0; else hidden++
         }
         END { if (hidden) printf "- ... and %d more\n", hidden }'
+
+# The values above mask store hashes, so a rebuilt script is invisible there.
+nix run --inputs-from "path:${PWD}" nixpkgs#python3 -- \
+    "${here}/drvchanges.py" "${tmp}/before.json" "${tmp}/after.json"
