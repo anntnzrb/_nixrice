@@ -28,9 +28,6 @@ jobs:
 
       - uses: ./.github/actions/setup-nix
 
-      - name: Test probe sharding
-        run: dash tests/ci/probes.sh
-
       - name: Check flake
         run: scripts/ci/check-flake.sh
 

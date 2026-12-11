@@ -8,6 +8,8 @@ NIX_FLAKE_CHECKER_CHECK_OUTDATED=false \
     --check-owner --check-supported --fail-mode --no-telemetry \
     --nixpkgs-keys nixpkgs,nixpkgs-unstable
 
+sh tests/ci/probes.sh
+
 "$(dirname "$0")/snapshot.sh" . darwin home >/dev/null
 
 check() {
