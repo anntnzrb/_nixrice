@@ -59,6 +59,10 @@ drvdiff ref="HEAD":
 closure *args:
     @nix shell --inputs-from path:. nixpkgs#python3 nixpkgs-unstable#dix -c python3 scripts/ci/closure.py {{ args }}
 
+# Health of this host's managed jobs as JSON; `just jobs --help` lists the subcommands.
+jobs *args:
+    @nix run --inputs-from path:. nixpkgs#python3 -- scripts/ci/jobs.py {{ args }}
+
 build-all:
     nix run --inputs-from path:. nixpkgs#python3 -- scripts/ci/ci.py build
 

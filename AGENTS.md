@@ -408,6 +408,7 @@ Evaluation reads the working tree through `path:.`, so new files count without
   - `graph <t> [--from pkg] [--depth n]`: nodes and edges below a path, for tree questions
   - `diff <old> <new>`: version and size changes between closures (`dix`), e.g. two `/nix/var/nix/profiles/system-*-link`
   - `inputs`: upstreams locked more than once in `flake.lock` and lock nodes per root input; a duplicate is a missing `follows`
+- `just jobs list [--failed]` / `just jobs show <name>`: health of the launchd agents and daemons (Darwin) or user units (Linux) this repo installs on the current host, as JSON (`scripts/ci/jobs.py`): state, pid, runs, last exit, log path and size; `show` adds the last 40 log lines (journal on Linux). `--failed` means down after a nonzero exit, so a keepalive service that restarted is not listed. Start here for "is something broken on this machine"
 
 - Before handing off any change: `just report` (state the result), then `just check`
 - Before pushing a change to `modules/`, `lib/` or `scripts/ci/`, also
