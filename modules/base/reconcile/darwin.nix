@@ -170,26 +170,18 @@ let
     |> builtins.toJSON
   );
 
-  reconcile = pkgs.writeShellApplication {
+  reconcile = lib.liberion.pythonScript pkgs {
     name = "liberion-reconcile";
-    runtimeInputs = [
-      pkgs.jq
-      pkgs.coreutils
-    ];
-    text =
-      let
-        asUser = pkgs.writeShellScript "reconcile-as-user" ''
-          exec ${lib.liberion.darwin.asUser user} "$@"
-        '';
-        activateSettings = pkgs.writeShellScript "reconcile-activate-settings" ''
-          exec ${lib.liberion.darwin.activateSettings}
-        '';
-      in
-      ''
-        set -- "$@" ${asUser} ${activateSettings} /usr/libexec/PlistBuddy
-      ''
-      + builtins.readFile ./reconcile.sh;
+    script = ./reconcile.py;
   };
+
+  reconcileAsUser = pkgs.writeShellScript "reconcile-as-user" ''
+    exec ${lib.liberion.darwin.asUser user} "$@"
+  '';
+
+  reconcileActivateSettings = pkgs.writeShellScript "reconcile-activate-settings" ''
+    exec ${lib.liberion.darwin.activateSettings}
+  '';
 
   hostWrites =
     cfg.defaults.currentHost
@@ -287,6 +279,7 @@ in
     system.activationScripts.extraActivation.text = lib.mkAfter ''
       echo >&2 "reconciling owned state..."
       ${lib.getExe reconcile} /var/lib/liberion/owned.json ${manifest} ${lib.escapeShellArg user} \
+        ${reconcileAsUser} ${reconcileActivateSettings} /usr/libexec/PlistBuddy \
         || echo >&2 "reconcile: failed, keeping the previous record to retry on the next switch"
     '';
 
