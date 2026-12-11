@@ -2,6 +2,7 @@
   config,
   inputs,
   lib,
+  pkgs,
   ...
 }:
 let
@@ -52,6 +53,28 @@ let
     [ -z "''${MANPATH-}" ] || { export MANPATH="''${MANPATH%"''${MANPATH##*[!:]}"}"; export MANPATH=":''${MANPATH#"''${MANPATH%%[!:]*}"}"; };
     export INFOPATH="${brewPrefix}/share/info:''${INFOPATH:-}";
   '';
+  brewEnv = {
+    HOMEBREW_NO_ANALYTICS = "1";
+    HOMEBREW_NO_EMOJI = "1";
+    HOMEBREW_NO_INSECURE_REDIRECT = "1";
+  };
+  declared =
+    kind: entries:
+    entries
+    |> map (entry: lib.last (lib.splitString "/" entry.name))
+    |> lib.sort lib.lessThan
+    |> lib.concatLines
+    |> pkgs.writeText "homebrew-declared-${kind}";
+  maintenance = pkgs.writeShellApplication {
+    name = "brew-maintenance";
+    runtimeInputs = [ pkgs.coreutils ];
+    runtimeEnv = brewEnv // {
+      BREW = "${brewPrefix}/bin/brew";
+      DECLARED_CASKS = declared "casks" config.homebrew.casks;
+      DECLARED_FORMULAE = declared "formulae" config.homebrew.brews;
+    };
+    text = builtins.readFile ./brew-maintenance.sh;
+  };
 in
 {
   imports = [ inputs.nix-homebrew.darwinModules.nix-homebrew ];
@@ -97,10 +120,9 @@ in
       export FPATH;
     '';
 
-    environment.variables = {
-      HOMEBREW_NO_ANALYTICS = "1";
-      HOMEBREW_NO_EMOJI = "1";
-      HOMEBREW_NO_INSECURE_REDIRECT = "1";
-    };
+    environment.variables = brewEnv;
+
+    home-manager.users.${lib.liberion.identity.user}.liberion.maintenance.tasks.brew.command =
+      [ (lib.getExe maintenance) ];
   };
 }
