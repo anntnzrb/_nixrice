@@ -188,9 +188,10 @@ Module layout, so every file reads the same:
 - Helper and data files a module imports explicitly follow the head rule only
 - `checks.style` (`scripts/style/`) enforces head and key ordering, that
   relative paths match file name case (macOS would accept a wrong one that
-  fails on Linux), and that files under `modules/` do not repeat their
-  directory's name (`homebrew/maintenance.sh`, not `homebrew/brew-maintenance.sh`),
-  in `just check`; feature boundaries and extraction choices require review
+  fails on Linux), and that files under `modules/` do not start with their
+  directory's name (`whatsapp/idle-guard.sh`, not `whatsapp/whatsapp-idle-guard.sh`),
+  in `just check`. Abbreviated prefixes (`homebrew/brew-*`) are a review call;
+  feature boundaries and extraction choices require review too
 - Names that leave the repository (job, service and derivation names, launchd
   labels, logs, binaries) keep the module prefix (`whatsapp-idle-guard`):
   those namespaces are flat, so only the file name drops it
