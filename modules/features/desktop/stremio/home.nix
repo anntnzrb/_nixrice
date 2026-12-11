@@ -1,9 +1,10 @@
 { lib, pkgs, ... }:
 let
   isDarwin = pkgs.stdenv.hostPlatform.isDarwin;
-  cacheClean = pkgs.writeShellApplication {
+  cacheClean = lib.liberion.pythonScript pkgs {
     name = "streaming-cache-clean";
-    runtimeInputs = [ pkgs.findutils ] ++ lib.optional (!isDarwin) pkgs.procps;
+    script = ./cache-clean.py;
+    runtimeInputs = lib.optional (!isDarwin) pkgs.procps;
     runtimeEnv = {
       PGREP = if isDarwin then "/usr/bin/pgrep" else "pgrep";
       CACHE_SUBDIR =
@@ -12,7 +13,6 @@ let
         else
           ".stremio-server/stremio-cache";
     };
-    text = builtins.readFile ./cache-clean.sh;
   };
 in
 {
