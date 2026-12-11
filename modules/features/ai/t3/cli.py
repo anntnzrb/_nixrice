@@ -20,13 +20,13 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
+import liberion
 import merge_settings
 
 if TYPE_CHECKING:
     from http.client import HTTPResponse
 
-type Json = str | int | float | bool | list[Json] | dict[str, Json] | None
-type JsonObject = dict[str, Json]
+type JsonObject = dict[str, liberion.Json]
 
 CLAUDE_INSTANCE = "claudeAgent"
 BUSY_RUN_STATES = ("queued", "preparing", "starting", "running", "waiting")
@@ -83,7 +83,7 @@ def installed_binary(ctx: Context) -> Path | None:
     Returns:
         The executable path, or None when no runtime is active.
     """
-    state = merge_settings.load_object(ctx.runtime / "service-state.json") or {}
+    state = liberion.read_json_object(ctx.runtime / "service-state.json") or {}
     version = state.get("activeVersion")
     if not isinstance(version, str) or not version:
         return None
@@ -110,7 +110,7 @@ def busy_threads(ctx: Context) -> int:
     return row[0] if row else 0
 
 
-def gateway_models(gateway: str) -> list[Json] | None:
+def gateway_models(gateway: str) -> list[liberion.Json] | None:
     """List non-Anthropic gateway models as Claude custom models.
 
     Returns:
@@ -125,13 +125,13 @@ def gateway_models(gateway: str) -> list[Json] | None:
             "HTTPResponse",
             urllib.request.urlopen(request, timeout=10),  # noqa: S310 - fixed tailnet gateway
         ) as response:
-            payload = merge_settings.parse_json(response.read())
+            payload = liberion.parse_json(response.read())
     except (OSError, ValueError):
         return None
     data = payload.get("data") if isinstance(payload, dict) else None
     if not isinstance(data, list):
         return None
-    models: list[Json] = []
+    models: list[liberion.Json] = []
     for model in data:
         if not isinstance(model, dict) or model.get("owned_by") == "anthropic":
             continue
@@ -146,7 +146,7 @@ def gateway_models(gateway: str) -> list[Json] | None:
 
 def refresh_claude_models(path: Path, gateway: str) -> None:
     """Replace Claude's custom models in the settings file with the catalog."""
-    live = merge_settings.load_object(path) or {}
+    live = liberion.read_json_object(path) or {}
     instances = live.get("providerInstances")
     instance = instances.get(CLAUDE_INSTANCE) if isinstance(instances, dict) else None
     if not isinstance(instance, dict) or not instance.get("enabled"):
@@ -163,7 +163,7 @@ def refresh_claude_models(path: Path, gateway: str) -> None:
         return
     config["customModels"] = models
     say(f"Claude custom models -> {len(models)} gateway models")
-    merge_settings.write_object(path, live)
+    liberion.write_json(path, live)
 
 
 def apply_settings(ctx: Context) -> None:
@@ -302,7 +302,7 @@ def start_stable(ctx: Context, domain: str, label: str) -> None:
     (ctx.runtime / "stable.enabled").touch()
     restart = ctx.runtime / "stable.restart"
     if running:
-        state = merge_settings.load_object(ctx.runtime / "service-state.json") or {}
+        state = liberion.read_json_object(ctx.runtime / "service-state.json") or {}
         pending = runtime_marker(ctx.runtime / ".restart-pending").strip()
         if restart.exists() or pending == state.get("activeVersion"):
             _ = launchctl("kickstart", "-k", label)
@@ -432,7 +432,7 @@ def prune(ctx: Context) -> int:
     Returns:
         The exit status.
     """
-    state = merge_settings.load_object(ctx.runtime / "service-state.json") or {}
+    state = liberion.read_json_object(ctx.runtime / "service-state.json") or {}
     version = state.get("activeVersion")
     if not isinstance(version, str) or not version:
         say("no active runtime; nothing to prune")

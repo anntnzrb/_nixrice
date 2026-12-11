@@ -17,12 +17,11 @@ import os
 import shlex
 import subprocess
 import sys
-import tempfile
 from pathlib import Path
-from typing import cast
 
-type Json = str | int | float | bool | list[Json] | dict[str, Json] | None
-type JsonObject = dict[str, Json]
+import liberion
+
+type JsonObject = dict[str, liberion.Json]
 
 
 class Args(argparse.Namespace):
@@ -38,37 +37,6 @@ def say(message: str) -> None:
     """Print a message prefixed with the tool name."""
     _ = sys.stdout.write(f"merge-settings: {message}\n")
     _ = sys.stdout.flush()
-
-
-def parse_json(raw: str | bytes) -> Json:
-    """Decode JSON text; the result is untrusted until narrowed by the caller.
-
-    Returns:
-        The decoded value.
-    """
-    return cast("Json", json.loads(raw))
-
-
-def load_object(path: Path) -> JsonObject | None:
-    """Read a JSON object.
-
-    Returns:
-        The object, or None when the file is missing or not an object.
-    """
-    try:
-        data = parse_json(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
-    return data if isinstance(data, dict) else None
-
-
-def write_object(path: Path, data: JsonObject) -> None:
-    """Replace a JSON file atomically."""
-    fd, tmp = tempfile.mkstemp(dir=path.parent, suffix=".json")
-    with os.fdopen(fd, "w", encoding="utf-8") as handle:
-        json.dump(data, handle, indent=2)
-        _ = handle.write("\n")
-    _ = Path(tmp).replace(path)
 
 
 def merge(base: JsonObject, overlay: JsonObject) -> None:
@@ -93,11 +61,11 @@ def apply(declared_path: Path, target: Path, into_key: str | None = None) -> boo
     Raises:
         SystemExit: The declaration or the merge target is not a JSON object.
     """
-    declared = load_object(declared_path)
+    declared = liberion.read_json_object(declared_path)
     if declared is None:
         msg = f"{declared_path} is not a JSON object"
         raise SystemExit(msg)
-    live = load_object(target) if target.exists() else {}
+    live = liberion.read_json_object(target) if target.exists() else {}
     if live is None:
         msg = f"{target} is not a JSON object"
         raise SystemExit(msg)
@@ -113,7 +81,7 @@ def apply(declared_path: Path, target: Path, into_key: str | None = None) -> boo
     if json.dumps(live, sort_keys=True) == before:
         return False
     target.parent.mkdir(parents=True, exist_ok=True)
-    write_object(target, live)
+    liberion.write_json(target, live)
     say(f"applied settings to {target}")
     return True
 

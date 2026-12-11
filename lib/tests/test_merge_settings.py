@@ -39,7 +39,11 @@ def run(
         argv += ["--reload", f"{wrapper} daemon reload"]
     return subprocess.run(  # noqa: S603 - argv built from fixed paths
         argv,
-        env={**os.environ, "HOME": str(tmp_path)},
+        env={
+            **os.environ,
+            "HOME": str(tmp_path),
+            "PYTHONPATH": str(Path(__file__).parents[1]),
+        },
         capture_output=True,
         text=True,
         check=False,
