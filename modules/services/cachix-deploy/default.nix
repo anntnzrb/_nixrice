@@ -4,7 +4,7 @@
     name = "cachix-deploy";
     description = "Cachix Deploy agents that activate systems CI already built and cached";
     categories = [ "System" ];
-    readme = builtins.readFile ./README.md;
+    readme = builtins.readFile ./readme.md;
   };
 
   roles.agent = {

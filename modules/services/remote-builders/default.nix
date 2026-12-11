@@ -4,7 +4,7 @@
     name = "remote-builders";
     description = "x86_64-linux remote Nix builders for the fleet's Macs";
     categories = [ "Development" ];
-    readme = builtins.readFile ./README.md;
+    readme = builtins.readFile ./readme.md;
   };
 
   roles.builder = {
