@@ -20,7 +20,7 @@ let
       coreutils
       gawk
     ];
-    text = builtins.readFile ./whatsapp-idle-guard.sh;
+    text = builtins.readFile ./idle-guard.sh;
   };
 in
 {
