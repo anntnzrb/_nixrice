@@ -28,7 +28,17 @@ case "${target}" in
         ;;
 esac
 
-flake="path:$(cd "${1:-.}" && pwd -P)"
+src="$(cd "${1:-.}" && pwd -P)"
+tmp="$(mktemp -d)"
+cleanup() { rm -rf "${tmp}"; }
+# shellcheck source=scripts/ci/cleanup.sh
+. "$(dirname "$0")/cleanup.sh"
+# Every worker re-reads the flake, and other tools create and delete files in
+# .git meanwhile, so evaluate one copy of the working tree without it.
+mkdir "${tmp}/tree"
+tar -C "${src}" --exclude=./.git -cf "${tmp}/tree.tar" .
+tar -C "${tmp}/tree" -xf "${tmp}/tree.tar"
+flake="path:$(cd "${tmp}/tree" && pwd -P)"
 probes="$(cd "$(dirname "$0")" && pwd)/probes.nix"
 workers="${PROBE_WORKERS:-$(getconf NPROCESSORS_ONLN 2>/dev/null || getconf _NPROCESSORS_ONLN)}"
 max_memory="${PROBE_MAX_MEMORY:-8192}"
