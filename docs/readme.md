@@ -25,20 +25,6 @@ at any _libre-whatever_ platform. More on this on the
 
 **NOTE**: Consider reading the [🧪 Disclaimer](#disclaimer) section.
 
-## Default editor
-
-Neovim is installed system-wide and in the owner's Home Manager environment.
-Both `EDITOR` and `VISUAL` point to its executable, including in SSH sessions.
-Existing processes retain their environment until a new session is started.
-
-## Upstream source refresh
-
-The vendor updater refreshes existing checkouts every eight hours. Each fetch
-has a five-minute deadline and a ten-second termination grace period. A failed
-fetch is retried once after ten seconds, before any checkout cleanup runs.
-Other repositories continue independently; the final log summary counts updated
-and failed repositories, and partial failure returns a nonzero exit status.
-
 ## 🙏 Acknowledgments
 
 ### 👥 People

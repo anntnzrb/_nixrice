@@ -1,4 +1,4 @@
 - Select the Kindred layout in Herdr manually; selection, settings, shared/view state and machine registry remain app-owned. Existing files at managed paths may need to be moved aside before activation.
 - After changing the desktop shell environment, reopen Herdr to inherit it; existing terminal processes retain their original shell and environment.
-- Edit `palettes.nix` for theme colors; `muted`, `dim` and `idle` share each variant's `secondary` color. The palette draws on Modus themes' contrast and legibility and ef-melissa-light/dark semantic seeds; it does not certify contrast in Herdr or terminal applications.
+- Edit `palettes.nix` for theme colors; `muted`, `dim` and `idle` share each variant's `secondary` color. The palette does not certify contrast in Herdr or terminal applications.
 - Mod directories are managed per file so Herdr can create its own declarations and `jsconfig.json` alongside them. Herdr's bundled files, pane and overlay mods remain runtime dependencies.
