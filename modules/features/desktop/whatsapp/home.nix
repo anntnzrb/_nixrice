@@ -14,13 +14,9 @@ let
     inStore = false;
   };
 
-  idleGuard = pkgs.writeShellApplication {
+  idleGuard = lib.liberion.pythonScript pkgs {
     name = "whatsapp-idle-guard";
-    runtimeInputs = with pkgs; [
-      coreutils
-      gawk
-    ];
-    text = builtins.readFile ./idle-guard.sh;
+    script = ./idle-guard.py;
   };
 in
 {
