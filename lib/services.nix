@@ -39,27 +39,62 @@ let
   ];
 
   # A module's Python script as an executable on the nixpkgs interpreter. Its
-  # tests run repo-wide in the flake's `checks.python`.
+  # tests run repo-wide in the flake's `checks.python`. `runtimeInputs` go on
+  # the script's PATH ahead of the caller's and `runtimeEnv` is exported, like
+  # writeShellApplication's. lib/liberion.py ships beside every script as the
+  # importable `liberion`.
   pythonScript =
     pkgs:
     {
       deps ? [ ],
       libraries ? _: [ ],
       name,
+      runtimeEnv ? { },
+      runtimeInputs ? [ ],
       script,
     }:
-    pkgs.runCommand name { meta.mainProgram = name; } ''
-      mkdir -p $out/bin
-      {
-        echo '#!${(pkgs.python3.withPackages libraries).interpreter}'
-        sed '1{/^#!/d}' ${script}
-      } > $out/bin/${name}
-      chmod +x $out/bin/${name}
-      ${lib.concatMapStringsSep "
-" (
-        dep: "cp ${dep} $out/bin/${baseNameOf dep}"
-      ) deps}
-    '';
+    let
+      wrapArgs =
+        lib.optionals (runtimeInputs != [ ]) [
+          "--prefix"
+          "PATH"
+          ":"
+          (lib.makeBinPath runtimeInputs)
+        ]
+        ++ lib.concatLists (
+          lib.mapAttrsToList (key: value: [
+            "--set"
+            key
+            (toString value)
+          ]) runtimeEnv
+        );
+    in
+    pkgs.runCommand name
+      (
+        {
+          meta.mainProgram = name;
+        }
+        // lib.optionalAttrs (wrapArgs != [ ]) {
+          nativeBuildInputs = [ pkgs.makeBinaryWrapper ];
+        }
+      )
+      (
+        ''
+          mkdir -p $out/bin
+          {
+            echo '#!${(pkgs.python3.withPackages libraries).interpreter}'
+            sed '1{/^#!/d}' ${script}
+          } > $out/bin/${name}
+          chmod +x $out/bin/${name}
+          cp ${root + "/lib/liberion.py"} $out/bin/liberion.py
+          ${lib.concatMapStringsSep "\n" (
+            dep: "cp ${dep} $out/bin/${baseNameOf dep}"
+          ) deps}
+        ''
+        + lib.optionalString (wrapArgs != [ ]) ''
+          wrapProgram $out/bin/${name} ${lib.escapeShellArgs wrapArgs}
+        ''
+      );
 
   # launchd opens StandardOutPath eagerly, so its directory must exist first.
   launchdLog =

@@ -13,4 +13,5 @@ __pycache__/
 .pytest_cache/
 .hypothesis/
 /.coverage
+/.coverage.*
 /uv.lock
