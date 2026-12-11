@@ -397,8 +397,8 @@ Evaluation reads the working tree through `path:.`, so new files count without
 - `just fmt`: treefmt (`flake/dev.nix`: nixfmt, shfmt, just); use this, not `nixpkgs#nixfmt`; fast
 - `just build-all`: build every machine and home this platform can build, nothing is activated; very slow, needs disk
 - `just closure <sub>`: closure and dependency facts as JSON (`scripts/ci/closure.py`); fast, never builds. Targets: a store path, `current`, or a name from `targets.nix` that is already built
-  - `size <t>`: total bytes, largest paths, and paths that retain the most (bytes freed if that path went)
-  - `savings <t> <pkg>...`: bytes freed by dropping packages from the package lists, and who still keeps each one. Answer "should we remove X" with this, never with a path's own size
+  - `size <t>`: total bytes, largest paths, and `retaining`: bytes gone if every reference to that path vanished, an upper bound and not a removal estimate
+  - `savings <t> <pkg>...`: bytes freed by dropping packages from the package lists, and who still keeps each one (`keptBy`). Answer "should we remove X" with this, never with a path's own or retained size
   - `why <t> <pkg> [--precise]`: shortest chain from the root and direct referrers; `--precise` adds the files holding each reference
   - `dupes <t>`: one name-version built several ways (`sameName`, differing inputs) and one package at several versions (`versions`), with wasted bytes
   - `graph <t> [--from pkg] [--depth n]`: nodes and edges below a path, for tree questions
