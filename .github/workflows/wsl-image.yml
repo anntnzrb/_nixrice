@@ -36,7 +36,7 @@ jobs:
       - name: Build image
         env:
           MACHINE: ${{ inputs.machine }}
-        run: scripts/ci/wsl-image.sh "$MACHINE" "$MACHINE.wsl"
+        run: nix run --inputs-from path:. nixpkgs#python3 -- scripts/ci/ci.py wsl-image "$MACHINE" "$MACHINE.wsl"
 
       - name: Publish release
         env:

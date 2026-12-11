@@ -35,28 +35,28 @@ deploy *args:
     nix develop -c clan machines update {{ args }}
 
 admins:
-    nix develop -c scripts/admins.sh
+    nix develop -c nix run --inputs-from path:. nixpkgs#python3 -- scripts/ci/ci.py admins
 
 check:
-    scripts/ci/check-flake.sh
+    nix run --inputs-from path:. nixpkgs#python3 -- scripts/ci/ci.py check
 
 test:
     nix build --no-link "path:.#checks.$(nix eval --raw --impure --expr builtins.currentSystem).tests"
 
 report ref="HEAD":
-    scripts/ci/report.sh {{ ref }}
+    nix run --inputs-from path:. nixpkgs#python3 -- scripts/ci/ci.py report {{ ref }}
 
 probes:
-    scripts/ci/check-probes.sh
+    nix run --inputs-from path:. nixpkgs#python3 -- scripts/ci/ci.py probes
 
 snap:
-    scripts/ci/snapshot.sh
+    nix run --inputs-from path:. nixpkgs#python3 -- scripts/ci/ci.py snap
 
 drvdiff ref="HEAD":
-    scripts/ci/drvdiff.sh {{ ref }}
+    nix run --inputs-from path:. nixpkgs#python3 -- scripts/ci/ci.py drvdiff {{ ref }}
 
 build-all:
-    scripts/ci/build.sh
+    nix run --inputs-from path:. nixpkgs#python3 -- scripts/ci/ci.py build
 
 fmt:
     nix fmt

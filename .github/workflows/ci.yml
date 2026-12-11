@@ -29,7 +29,7 @@ jobs:
       - uses: ./.github/actions/setup-nix
 
       - name: Check flake
-        run: scripts/ci/check-flake.sh
+        run: nix run --inputs-from path:. nixpkgs#python3 -- scripts/ci/ci.py check
 
   probe-plan:
     runs-on: ubuntu-latest
@@ -45,7 +45,7 @@ jobs:
 
       - id: plan
         run: |
-          targets="$(scripts/ci/probe-plan.sh)"
+          targets="$(nix run --inputs-from path:. nixpkgs#python3 -- scripts/ci/ci.py probe-plan)"
           echo "targets=$targets" >> "$GITHUB_OUTPUT"
           echo "Probe shards: $targets" >> "$GITHUB_STEP_SUMMARY"
 
@@ -68,7 +68,7 @@ jobs:
       - name: Check probes
         env:
           PROBE_TARGET: ${{ matrix.target }}
-        run: scripts/ci/check-probes.sh . "$PROBE_TARGET"
+        run: nix run --inputs-from path:. nixpkgs#python3 -- scripts/ci/ci.py probes . "$PROBE_TARGET"
 
   probes:
     needs: probe-shards
@@ -97,7 +97,7 @@ jobs:
         env:
           BASE_REF: ${{ github.base_ref }}
         run: |
-          report="$(scripts/ci/report.sh "origin/${BASE_REF}")"
+          report="$(nix run --inputs-from path:. nixpkgs#python3 -- scripts/ci/ci.py report "origin/${BASE_REF}")"
           {
             echo '## What this changes on each machine'
             echo

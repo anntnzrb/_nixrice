@@ -58,7 +58,7 @@ jobs:
 
       - id: spec
         run: |
-          spec="$(scripts/ci/deploy-spec.sh)"
+          spec="$(nix run --inputs-from path:. nixpkgs#python3 -- scripts/ci/ci.py deploy-spec)"
           echo "spec=$spec" >> "$GITHUB_OUTPUT"
           printf '~~~json\n%s\n~~~\n' "$(printf '%s' "$spec" | jq .)" >> "$GITHUB_STEP_SUMMARY"
 

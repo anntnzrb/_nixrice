@@ -44,7 +44,7 @@ jobs:
           BUILD: ${{ github.event_name != 'pull_request' || startsWith(github.head_ref, 'dependabot/nix/') }}
         run: |
           if test "$BUILD" = true; then
-            targets="$(scripts/ci/build-plan.sh)"
+            targets="$(nix run --inputs-from path:. nixpkgs#python3 -- scripts/ci/ci.py build-plan)"
           else
             targets='[]'
           fi
@@ -75,7 +75,7 @@ jobs:
       - name: Build ${{ matrix.name }}
         env:
           ATTR: ${{ matrix.attr }}
-        run: scripts/ci/build.sh "$ATTR"
+        run: nix run --inputs-from path:. nixpkgs#python3 -- scripts/ci/ci.py build "$ATTR"
 
   builds:
     needs: [plan, build]
