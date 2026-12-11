@@ -1,5 +1,7 @@
 # incheon
 
+**Archived** — mothballed, out of active fleet rotation (see `archived` clan tag).
+
 ## Specs
 
 | Component            | Description                                             |

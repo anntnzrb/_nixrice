@@ -1,5 +1,7 @@
 # Munich
 
+**Archived** — out of active fleet rotation (see `archived` clan tag).
+
 ## Specs
 
 | Component            | Desc                                                |
@@ -18,4 +20,4 @@
 
 | Component   | Desc                                |
 | ----------- | ----------------------------------- |
-| **Monitor** | Asus VG245H 24\" 1920x1080 75 Hz    |
+| **Monitor** | Asus VG245H 24" 1920x1080 75 Hz    |
