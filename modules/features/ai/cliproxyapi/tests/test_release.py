@@ -22,11 +22,12 @@ import sys
 import tarfile
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Generator, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
-from typing import TYPE_CHECKING, cast, final, override
+from typing import TYPE_CHECKING, NamedTuple, cast, final, override
 
 import pytest
 
@@ -269,7 +270,7 @@ def install(github: GitHub, state: Path, *args: str, verb: str = "install") -> D
 def fake_systemctl(directory: Path, exit_code: int, message: str) -> Path:
     directory.mkdir()
     record = directory / "calls"
-    shell_script(
+    _ = shell_script(
         directory / "systemctl",
         f"printf '%s\\n' \"$*\" >> {record}\necho '{message}' >&2\nexit {exit_code}",
     )
@@ -280,10 +281,40 @@ def link_target(state: Path) -> str:
     return str((state / "current").readlink())
 
 
-@pytest.mark.parametrize("failure", ["configure", "restart"])
-def test_update_retries_selected_release_until_running(
-    github: GitHub, tmp_path: Path, failure: str
-) -> None:
+class Updater(NamedTuple):
+    """update.sh against a real release tree, with release 1.3.0 not yet installed."""
+
+    state: Path
+    old_binary: Path
+    pid_file: Path
+    restarts: Path
+    env: dict[str, str]
+
+    def run(self) -> Done:
+        return subprocess.run(  # noqa: S603 - real updater with external service helpers
+            ["bash", "-euo", "pipefail", str(SCRIPT.with_name("update.sh"))],  # noqa: S607
+            env=self.env,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=60,
+        )
+
+    @contextmanager
+    def serving(self, binary: Path) -> Generator[int]:
+        with subprocess.Popen(  # noqa: S603 - real executable in the release tree
+            [str(binary), "-c", "import sys; sys.stdin.read()"], stdin=subprocess.PIPE
+        ) as process:
+            _ = self.pid_file.write_text(str(process.pid), encoding="utf-8")
+            yield process.pid
+
+    def restarted(self) -> list[str]:
+        if not self.restarts.exists():
+            return []
+        return self.restarts.read_text(encoding="utf-8").splitlines()
+
+
+def updater(github: GitHub, tmp_path: Path) -> Updater:
     state = tmp_path / "releases"
     archive = tarball("cli-proxy-api", Path("/proc/self/exe").read_bytes())
     publish(github, "1.2.3", archive=archive)
@@ -303,32 +334,27 @@ def test_update_retries_selected_release_until_running(
             f'{shlex.quote(str(SCRIPT.with_name("configure.py")))} "$@"'
         ),
         "runuser": 'shift 3; exec "$@"',
+        "ss": 'cat "$CPA_CONNECTIONS" 2>/dev/null || :',
         "systemctl": (
             'if [ "$1" = show ]; then cat "$CPA_PID_FILE"; exit; fi\n'
             'printf "%s\\n" "$*" >> "$CPA_RESTARTS"\n'
             '[ ! -f "$CPA_RESTART_FAIL" ]'
         ),
     }.items():
-        shell_script(helpers / name, content)
+        _ = shell_script(helpers / name, content)
 
     settings = tmp_path / "settings.yaml"
     secrets = tmp_path / "secrets.json"
     pid_file = tmp_path / "pid"
     restarts = tmp_path / "restarts"
-    restart_fail = tmp_path / "restart-fail"
     _ = settings.write_text("port: 8317\n", encoding="utf-8")
-    valid_secrets = '{"CLIPROXY_CREDENTIAL_POOLS": {}}'
-    _ = secrets.write_text(
-        "invalid" if failure == "configure" else valid_secrets, encoding="utf-8"
-    )
-    if failure == "restart":
-        restart_fail.touch()
+    _ = secrets.write_text('{"CLIPROXY_CREDENTIAL_POOLS": {}}', encoding="utf-8")
     env = {
         **github.env,
         "PATH": f"{helpers}:{os.environ['PATH']}",
         "CPA_PID_FILE": str(pid_file),
         "CPA_RESTARTS": str(restarts),
-        "CPA_RESTART_FAIL": str(restart_fail),
+        "CPA_RESTART_FAIL": str(tmp_path / "restart-fail"),
         "CPA_ACCOUNT": "cliproxyapi",
         "CPA_RELEASES": str(state),
         "CPA_RELEASE": str(helpers / "release"),
@@ -337,55 +363,68 @@ def test_update_retries_selected_release_until_running(
         "CPA_MODELS_CACHE": str(tmp_path / "models.json"),
         "CPA_RUNTIME_CONFIG": str(tmp_path / "runtime.yaml"),
         "CPA_SECRETS": str(secrets),
+        "CPA_PORT": "8317",
+        "CPA_CONNECTIONS": str(tmp_path / "connections"),
     }
-    command = [
-        "bash",
-        "-euo",
-        "pipefail",
-        str(SCRIPT.with_name("update.sh")),
-    ]
-    with subprocess.Popen(  # noqa: S603 - real executable in the temporary release tree
-        [str(old_binary), "-c", "import sys; sys.stdin.read()"], stdin=subprocess.PIPE
-    ) as process:
-        _ = pid_file.write_text(str(process.pid), encoding="utf-8")
-        done = subprocess.run(  # noqa: S603 - real updater with external service helpers
-            command, env=env, capture_output=True, text=True, check=False, timeout=60
-        )
+    return Updater(state, old_binary, pid_file, restarts, env)
+
+
+@pytest.mark.parametrize("failure", ["configure", "restart"])
+def test_update_retries_selected_release_until_running(
+    github: GitHub, tmp_path: Path, failure: str
+) -> None:
+    update = updater(github, tmp_path)
+    secrets = Path(update.env["CPA_SECRETS"])
+    restart_fail = Path(update.env["CPA_RESTART_FAIL"])
+    valid_secrets = secrets.read_text(encoding="utf-8")
+    if failure == "configure":
+        _ = secrets.write_text("invalid", encoding="utf-8")
+    else:
+        restart_fail.touch()
+    with update.serving(update.old_binary) as pid:
+        done = update.run()
         assert done.returncode != 0
-        assert link_target(state) == "versions/1.3.0/linux-amd64"
-        assert Path(f"/proc/{process.pid}/exe").resolve() == old_binary
+        assert link_target(update.state) == "versions/1.3.0/linux-amd64"
+        assert Path(f"/proc/{pid}/exe").resolve() == update.old_binary
         _ = secrets.write_text(valid_secrets, encoding="utf-8")
         restart_fail.unlink(missing_ok=True)
-        done = subprocess.run(  # noqa: S603 - retry through the same updater entry point
-            command, env=env, capture_output=True, text=True, check=False, timeout=60
-        )
+        done = update.run()
         assert done.returncode == 0, done.stderr
-        attempts = (
-            restarts.read_text(encoding="utf-8").splitlines()
-            if restarts.exists()
-            else []
-        )
+        attempts = update.restarted()
         assert attempts == ["try-restart cliproxyapi.service"] * (
             1 if failure == "configure" else 2
         )
-    with subprocess.Popen(  # noqa: S603 - selected release now represents the running service
-        [str(state / "current/cli-proxy-api"), "-c", "import sys; sys.stdin.read()"],
-        stdin=subprocess.PIPE,
-    ) as process:
-        _ = pid_file.write_text(str(process.pid), encoding="utf-8")
-        done = subprocess.run(  # noqa: S603 - an unchanged running release must not restart
-            command, env=env, capture_output=True, text=True, check=False, timeout=60
-        )
+    # An unchanged running release must not restart.
+    with update.serving(update.state / "current/cli-proxy-api"):
+        done = update.run()
         assert done.returncode == 0, done.stderr
-        assert restarts.read_text(encoding="utf-8").splitlines() == attempts
-    _ = pid_file.write_text("0", encoding="utf-8")
-    env["CPA_RUNTIME_CONFIG"] = str(tmp_path / "absent-runtime/config.yaml")
-    done = subprocess.run(  # noqa: S603 - a stopped service stays stopped, with cache-only sync
-        command, env=env, capture_output=True, text=True, check=False, timeout=60
-    )
+        assert update.restarted() == attempts
+    # A stopped service stays stopped, with cache-only sync.
+    _ = update.pid_file.write_text("0", encoding="utf-8")
+    update.env["CPA_RUNTIME_CONFIG"] = str(tmp_path / "absent-runtime/config.yaml")
+    done = update.run()
     assert done.returncode == 0, done.stderr
-    assert restarts.read_text(encoding="utf-8").splitlines() == attempts
+    assert update.restarted() == attempts
     assert not (tmp_path / "absent-runtime").exists()
+
+
+def test_update_defers_restart_for_clients_for_at_most_a_day(
+    github: GitHub, tmp_path: Path
+) -> None:
+    update = updater(github, tmp_path)
+    _ = Path(update.env["CPA_CONNECTIONS"]).write_text(
+        "0 0 127.0.0.1:8317 127.0.0.1:50000\n", encoding="utf-8"
+    )
+    with update.serving(update.old_binary):
+        done = update.run()
+        assert done.returncode == 0, done.stderr
+        assert "deferring restart" in done.stdout
+        assert update.restarted() == []
+        day_ago = time.time() - 25 * 60 * 60
+        os.utime(update.state / "current", (day_ago, day_ago), follow_symlinks=False)
+        done = update.run()
+        assert done.returncode == 0, done.stderr
+        assert update.restarted() == ["try-restart cliproxyapi.service"]
 
 
 def test_install_latest_installs_verifies_and_links(

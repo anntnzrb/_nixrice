@@ -24,7 +24,12 @@ if [ "${pid}" != 0 ]; then
     running=$(readlink "/proc/${pid}/exe" || true)
     selected=$(readlink -f "${releases}/current/cli-proxy-api")
     if [ "${running}" != "${selected}" ]; then
-        if ss -Htn state established | grep -q ":${port}"; then
+        # Clients may hold connections open indefinitely, so a busy port only
+        # defers the restart for a day after the release was selected.
+        connections=$(ss -Htn state established "( sport = :${port} )")
+        selected_at=$(stat -c %Y "${releases}/current")
+        now=$(date +%s)
+        if [ -n "${connections}" ] && [ "$((now - selected_at))" -lt 86400 ]; then
             echo "cliproxyapi has established connections on port ${port}; deferring restart"
         else
             systemctl try-restart cliproxyapi.service
