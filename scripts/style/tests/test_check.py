@@ -236,3 +236,22 @@ def test_path_case_must_match_the_file(tmp_path: Path) -> None:
     result = run_check(tmp_path, files)
     assert result.returncode == 1
     assert "modules/features/example/home.nix:2: rule 4" in result.stderr
+
+
+def test_file_names_must_not_repeat_their_directory(tmp_path: Path) -> None:
+    """The directory scopes a module file, so a matching prefix is redundant."""
+    files = {
+        "modules/features/example/tool.sh": "",
+        "modules/features/example/example/example.hs": "",
+        "modules/features/example/example-data/tool.sh": "",
+    }
+    result = run_check(tmp_path, files)
+    assert result.returncode == 0, result.stderr
+    files["modules/features/example/example-tool.sh"] = ""
+    files["modules/features/example/example_tool.py"] = ""
+    result = run_check(tmp_path, files)
+    assert result.returncode == 1
+    rule = "rule 5: file names must not repeat their directory's name"
+    assert f"modules/features/example/example-tool.sh:1: {rule}" in result.stderr
+    assert f"modules/features/example/example_tool.py:1: {rule}" in result.stderr
+    assert "example-data" not in result.stderr

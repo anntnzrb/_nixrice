@@ -186,10 +186,14 @@ Module layout, so every file reads the same:
   inside the function that owns them. Do not hoist module arguments out of
   their scope or add aliases for short, single-use expressions.
 - Helper and data files a module imports explicitly follow the head rule only
-- `checks.style` (`scripts/style/`) enforces head and key ordering, and that
+- `checks.style` (`scripts/style/`) enforces head and key ordering, that
   relative paths match file name case (macOS would accept a wrong one that
-  fails on Linux), in `just check`; feature boundaries and extraction choices
-  require review
+  fails on Linux), and that files under `modules/` do not repeat their
+  directory's name (`homebrew/maintenance.sh`, not `homebrew/brew-maintenance.sh`),
+  in `just check`; feature boundaries and extraction choices require review
+- Names that leave the repository (job, service and derivation names, launchd
+  labels, logs, binaries) keep the module prefix (`whatsapp-idle-guard`):
+  those namespaces are flat, so only the file name drops it
 
 Helpers live in `lib/` (`lib.liberion`, assembled in `lib/default.nix`); read it before writing a
 module, its exports are the list, not this file. Prefer precise types (`enum`,

@@ -225,6 +225,24 @@ def check_path_case(root: Node, path: Path, repository: Path) -> list[str]:
     return errors
 
 
+def check_file_names(repository: Path) -> list[str]:
+    """Find module files that repeat their directory's name as a prefix.
+
+    The directory already scopes the file. Names that leave the repository
+    (jobs, launchd labels, binaries, logs) keep the prefix in code instead.
+
+    Returns:
+        File name violations.
+    """
+    rule = "rule 5: file names must not repeat their directory's name"
+    return [
+        f"{path.relative_to(repository)}:1: {rule}"
+        for path in sorted((repository / "modules").rglob("*"))
+        if path.is_file()
+        and path.name.startswith((f"{path.parent.name}-", f"{path.parent.name}_"))
+    ]
+
+
 def check_module(root: Node, path: Path) -> list[str]:
     """Check only the module's outer function, let bindings and attribute set.
 
@@ -357,6 +375,7 @@ def main() -> int:
             part.startswith("_") or part == "tests" for part in path.parts
         ):
             errors.extend(check_module(trees[path], path))
+    errors.extend(check_file_names(root))
     if errors:
         print("\n".join(errors), file=sys.stderr)
         return 1
