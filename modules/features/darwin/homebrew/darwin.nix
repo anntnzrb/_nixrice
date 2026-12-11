@@ -73,7 +73,7 @@ let
       DECLARED_CASKS = declared "casks" config.homebrew.casks;
       DECLARED_FORMULAE = declared "formulae" config.homebrew.brews;
     };
-    text = builtins.readFile ./brew-maintenance.sh;
+    text = builtins.readFile ./maintenance.sh;
   };
 in
 {
