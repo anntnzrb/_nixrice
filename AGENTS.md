@@ -396,6 +396,12 @@ Evaluation reads the working tree through `path:.`, so new files count without
 - `just check`: the CI `check` job: flake-checker, a darwin and home evaluation snapshot, one `nix flake check` (formatting, lint hooks, tests; `--all-systems` on Linux), the x86_64-linux Python check (basedpyright, pytest, coverage; a Mac needs a Linux builder for it), `clan vars check`; minutes
 - `just fmt`: treefmt (`flake/dev.nix`: nixfmt, shfmt, just); use this, not `nixpkgs#nixfmt`; fast
 - `just build-all`: build every machine and home this platform can build, nothing is activated; very slow, needs disk
+- `just closure <sub>`: closure and dependency facts as JSON (`scripts/ci/closure.py`); fast, never builds. Targets: a store path, `current`, or a name from `targets.nix` that is already built
+  - `size <t>`: total bytes, largest paths, and paths that retain the most (bytes freed if that path went)
+  - `savings <t> <pkg>...`: bytes freed by dropping packages from the package lists, and who still keeps each one. Answer "should we remove X" with this, never with a path's own size
+  - `why <t> <pkg> [--precise]`: shortest chain from the root and direct referrers; `--precise` adds the files holding each reference
+  - `dupes <t>`: one name-version built several ways (`sameName`, differing inputs) and one package at several versions (`versions`), with wasted bytes
+  - `graph <t> [--from pkg] [--depth n]`: nodes and edges below a path, for tree questions
 
 - Before handing off any change: `just report` (state the result), then `just check`
 - Before pushing a change to `modules/`, `lib/` or `scripts/ci/`, also
