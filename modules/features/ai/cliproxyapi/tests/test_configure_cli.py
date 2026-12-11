@@ -52,7 +52,7 @@ def run_raw(args: Sequence[str]) -> subprocess.CompletedProcess[str]:
         capture_output=True,
         text=True,
         check=False,
-        env={**os.environ},
+        env={**os.environ, "PYTHONPATH": str(Path(__file__).parents[5] / "lib")},
     )
 
 

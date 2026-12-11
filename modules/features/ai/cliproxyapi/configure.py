@@ -17,13 +17,13 @@ import json
 import os
 import re
 import sys
-import tempfile
 import urllib.request
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Final, NotRequired, Protocol, TypedDict, TypeIs, cast
 
+import liberion
 import yaml
 
 POOL_NAME_PATTERN: Final[re.Pattern[str]] = re.compile(r"^[a-z][a-z0-9-]*$")
@@ -582,22 +582,6 @@ def merge_config(
     return yaml.safe_dump(config, sort_keys=False)
 
 
-def sync_file_atomically(path: Path, content: str, mode: int = 0o600) -> None:
-    """Write `content` to `path` through a temp file and rename."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.NamedTemporaryFile(
-        mode="w",
-        dir=str(path.parent),
-        encoding="utf-8",
-        delete=False,
-    ) as tmp:
-        _ = tmp.write(content)
-        tmp_name = Path(tmp.name)
-
-    tmp_name.chmod(mode)
-    _ = tmp_name.replace(path)
-
-
 def write_in_place(path: Path, content: str) -> None:
     """Rewrite the live config without replacing its inode.
 
@@ -632,7 +616,9 @@ def run(args: Arguments) -> None:
     )
     pools = parse_secrets_json(secrets_text)
     rendered_yaml = merge_config(settings_text, pools, cache=cache)
-    sync_file_atomically(cache_path, f"{json.dumps(cache, indent=2, sort_keys=True)}\n")
+    liberion.write_atomic(
+        cache_path, f"{json.dumps(cache, indent=2, sort_keys=True)}\n", mode=0o600
+    )
     if args.out:
         write_in_place(Path(args.out), rendered_yaml)
 

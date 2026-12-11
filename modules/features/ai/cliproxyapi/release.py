@@ -5,8 +5,6 @@
 from __future__ import annotations
 
 import argparse
-import contextlib
-import fcntl
 import hashlib
 import json
 import os
@@ -19,16 +17,16 @@ import tarfile
 import tempfile
 import urllib.error
 import urllib.request
-from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import IO, TYPE_CHECKING, Literal, cast, override
 
+import liberion
+
 if TYPE_CHECKING:
-    from collections.abc import Generator, Sequence
+    from collections.abc import Sequence
     from http.client import HTTPMessage, HTTPResponse
 
-type Json = dict[str, Json] | list[Json] | str | float | bool | None
 
 REPOSITORY: str = "router-for-me/CLIProxyAPI"
 BINARY_NAME: str = "cli-proxy-api"
@@ -153,26 +151,6 @@ def validate_version_string(version: str) -> str:
         msg = f"invalid version string: {version!r}"
         raise ReleaseError(msg)
     return cleaned
-
-
-@contextmanager
-def file_lock(lock_path: Path) -> Generator[None]:
-    """Hold an exclusive advisory lock on ``lock_path`` for the block.
-
-    Args:
-        lock_path: Lock file, created together with its parent directory.
-
-    Yields:
-        Nothing; the lock is held until the block exits.
-    """
-    lock_path.parent.mkdir(parents=True, exist_ok=True)
-    with lock_path.open("a+", encoding="utf-8") as lock_file:
-        try:
-            fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX)
-            yield
-        finally:
-            with contextlib.suppress(OSError):
-                fcntl.flock(lock_file.fileno(), fcntl.LOCK_UN)
 
 
 class NoRedirectHandler(urllib.request.HTTPRedirectHandler):
@@ -413,7 +391,9 @@ def read_receipt(receipt_path: Path) -> dict[str, str] | None:
     if not receipt_path.is_file():
         return None
     try:
-        data = cast("Json", json.loads(receipt_path.read_text(encoding="utf-8")))
+        data = cast(
+            "liberion.Json", json.loads(receipt_path.read_text(encoding="utf-8"))
+        )
     except (OSError, UnicodeError, json.JSONDecodeError):
         return None
     if isinstance(data, dict):
@@ -693,7 +673,7 @@ def handle_install_or_update(args: Args) -> int:
     target_plat = normalize_platform(args.platform)
     lock_path = state_dir / LOCK_FILE_NAME
 
-    with file_lock(lock_path):
+    with liberion.file_lock(lock_path):
         result = install_release(
             state_dir=state_dir,
             version_arg=args.version or "latest",

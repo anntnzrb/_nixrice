@@ -55,8 +55,9 @@ let
     [ -x "${releases}/current/cli-proxy-api" ] || exec ${install}
   '';
 
-  update = pkgs.writeShellApplication {
+  update = lib.liberion.pythonScript pkgs {
     name = "cliproxyapi-update";
+    script = ./update.py;
     runtimeInputs = [
       pkgs.coreutils
       pkgs.iproute2
@@ -74,7 +75,6 @@ let
       CPA_SECRETS = secretsFile;
       CPA_PORT = toString settings.port;
     };
-    text = builtins.readFile ./update.sh;
   };
 in
 {
