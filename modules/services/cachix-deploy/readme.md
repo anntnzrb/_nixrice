@@ -1,0 +1,1 @@
+- Enter the agent token once per machine: `clan vars update` (or `clan vars generate`) prompts for the hidden `cachix-agent-token` var; without it the agent never authenticates.
