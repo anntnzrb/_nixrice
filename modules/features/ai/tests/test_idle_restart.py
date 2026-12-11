@@ -15,6 +15,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from conftest import requires_proc
+
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
@@ -343,6 +345,7 @@ def test_darwin_restart_uses_launchctl_kickstart(box: Sandbox) -> None:
     assert f"launchctl kickstart -k gui/{os.getuid()}/svc" in result.calls
 
 
+@requires_proc
 def test_amp_restarts_when_idle_and_the_runner_moves_to_the_new_release(
     box: Sandbox,
     procs: list[subprocess.Popen[bytes]],
@@ -387,6 +390,7 @@ def test_amp_restarts_when_idle_and_the_runner_moves_to_the_new_release(
         ),
     ],
 )
+@requires_proc
 def test_amp_busy_follows_recent_thread_activity(
     box: Sandbox,
     procs: list[subprocess.Popen[bytes]],
@@ -401,6 +405,7 @@ def test_amp_busy_follows_recent_thread_activity(
     assert (f"systemctl --user restart {SERVICE}" in result.calls) is not busy
 
 
+@requires_proc
 def test_amp_without_a_log_file_counts_as_busy(
     box: Sandbox,
     procs: list[subprocess.Popen[bytes]],
@@ -412,6 +417,7 @@ def test_amp_without_a_log_file_counts_as_busy(
     assert result.code == 0
 
 
+@requires_proc
 def test_amp_with_an_unreadable_log_counts_as_busy(
     box: Sandbox,
     procs: list[subprocess.Popen[bytes]],
@@ -423,6 +429,7 @@ def test_amp_with_an_unreadable_log_counts_as_busy(
     assert result.code == 0
 
 
+@requires_proc
 def test_amp_with_a_naive_timestamp_counts_as_busy_without_crashing(
     box: Sandbox,
     procs: list[subprocess.Popen[bytes]],

@@ -29,7 +29,9 @@ if TYPE_CHECKING:
 
 import pytest
 
-from conftest import loopback_server, shell_script
+from conftest import loopback_server, requires_proc, shell_script
+
+pytestmark = requires_proc
 
 SCRIPT = Path(__file__).parents[1] / "update.py"
 RELEASE_SCRIPT = Path(__file__).parents[1] / "release.py"

@@ -14,14 +14,20 @@ import sys
 import threading
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from typing import TYPE_CHECKING, TypeIs, cast, override
 
+import pytest
 import yaml
 
 if TYPE_CHECKING:
     from collections.abc import Generator
-    from pathlib import Path
     from types import ModuleType
+
+requires_proc = pytest.mark.skipif(
+    not Path("/proc/self/exe").exists(),
+    reason="needs Linux /proc; checks.python runs it on Linux",
+)
 
 type Json = str | int | float | bool | list[Json] | dict[str, Json] | None
 
