@@ -65,7 +65,7 @@ def install_runtime(home: Path, log: Path) -> None:
     version_dir = home / "runtime" / "versions" / VERSION
     version_dir.mkdir(parents=True)
     _ = (version_dir / ".install-complete").write_text(VERSION, encoding="utf-8")
-    shell_script(version_dir / "t3", f'echo "$@" >> {log}')
+    _ = shell_script(version_dir / "t3", f'echo "$@" >> {log}')
     _ = (home / "runtime" / "service-state.json").write_text(
         json.dumps({"activeVersion": VERSION}), encoding="utf-8"
     )
@@ -106,7 +106,7 @@ def fake_npx(root: Path, body: str) -> Path:
     # A directory holding an `npx` that logs its arguments, then runs `body`.
     bin_dir = root / "bin"
     bin_dir.mkdir()
-    shell_script(bin_dir / "npx", f'echo "$@" >> {root / "npx.log"}\n{body}')
+    _ = shell_script(bin_dir / "npx", f'echo "$@" >> {root / "npx.log"}\n{body}')
     return bin_dir
 
 
