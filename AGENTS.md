@@ -23,7 +23,7 @@ modules/
 machines/<name>/             flat: configuration.nix, readme.md, optional home.nix, facter.json or hardware.nix, disk.nix, machine-only package files
 homes/                       standalone Home Manager configs (hosts without a managed system)
 overlays/                    the flake overlay
-tests/                       `just test`; probe-errors.txt for `just probes`
+tests/                       `just test`; probe-errors.txt for `just probes`; tests/ci shell tests of the CI scripts
 scripts/ci/                  everything behind the `just` gates and CI
 justfile                     tasks (`just` lists them)
 .github/                     workflows, Dependabot
@@ -84,10 +84,16 @@ by directory name as `self.{nixos,darwin,home}Modules.<name>`. Other files in
 a directory are helpers, imported explicitly; paths containing `/_` are
 ignored. Directory names are unique across features and profiles.
 
-Keep retired modules as reusable history; disconnect their imports instead of
-deleting them. Unimported modules add no packages or services to a machine.
+Never delete a module under `modules/`, and never propose deleting one: a
+module nothing imports is the archive, not dead code. Retire a module by
+disconnecting its imports; unimported modules add no packages or services to a
+machine. A refactor updates archived modules like any other, and only
+`just probes` and `just drvdiff` evaluate them, so run both when one changes.
 This applies to `modules/` only: a file under `machines/` that nothing
 imports is dead and is deleted; git keeps the history.
+
+Any two features may be imported together. An option that more than one feature
+sets must merge (`listOf`, `attrsOf`), never a single-value type.
 
 ### Machine directories
 A machine directory holds only what is unique to that machine; `tests/`
@@ -371,15 +377,22 @@ Evaluation reads the working tree through `path:.`, so new files count without
 `git add`. None of these touch a machine; only `just fmt` edits files.
 
 - `just test`: run `tests/` (lib discovery + every machine keeps fleet SSH access); fast
-- `just report [ref]`: what your change does to each machine and home (packages, files, services, users, env, PATH order) versus `ref`; empty = no behaviour change; minutes
-- `just snap`: print every machine/home drvPath, a quick "does it still evaluate"; fast
+- `just report [ref]`: what your change does to each machine and home (packages, files, services, users, env, PATH order, and the names of derivations whose own text or sources changed) versus `ref`; empty = no behaviour change; minutes
+- `just snap`: print every machine/home drvPath, archived and unbuilt ones included, a quick "does it still evaluate"; fast. Build exclusions are the default of `scripts/ci/targets.nix`; evaluation checks pass `all = true`
 - `just probes`: locally import every feature into a real host with `nix-eval-jobs`; `probes.nix` takes `target`/`part`/`parts` so the run can shard (`probe.sh` validates `part < parts`, `probe-plan.sh` generates the CI matrix); fails if the set that does not evaluate differs from `tests/probe-errors.txt` (`PROBE_WORKERS`, default one per core; `PROBE_MAX_MEMORY`); slow
 - `just drvdiff [ref]`: prove a pure refactor, machine, home **and** per-feature drvPaths identical to `ref` (the only check covering features no machine uses); slow
-- `just check`: the CI gate, flake-checker, one `nix flake check` (formatting, lint hooks, tests; `--all-systems` on Linux), `clan vars check`; minutes
+- `just check`: the CI `check` job: flake-checker, the probe sharding test, one `nix flake check` (formatting, lint hooks, tests; `--all-systems` on Linux), the x86_64-linux Python check (basedpyright, pytest, coverage; a Mac needs a Linux builder for it), `clan vars check`; minutes
 - `just fmt`: treefmt (`flake/dev.nix`: nixfmt, shfmt, just); use this, not `nixpkgs#nixfmt`; fast
 - `just build-all`: build every machine and home this platform can build, nothing is activated; very slow, needs disk
 
 - Before handing off any change: `just report` (state the result), then `just check`
+- Before pushing a change to `modules/`, `lib/` or `scripts/ci/`, also
+  `just probes`: CI requires it and `just check` does not run it
+- A gate that cannot run (no Linux builder, builder offline) is a failed gate:
+  say so, never push on the part that passed
+- A script's tests change in the same commit as its environment variables,
+  arguments or defaults; run every test that reads the value, shell tests in
+  `tests/` included
 - A refactor that should not change behaviour: `just report` must be empty; for
   changes to features no machine imports, also `just drvdiff`. Explain any drvPath
   diff with `nix run nixpkgs#nix-diff -- <old.drv> <new.drv>`.
