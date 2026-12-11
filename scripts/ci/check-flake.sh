@@ -23,5 +23,11 @@ if test "$(uname -s)" = Linux; then
 fi
 check
 
+# The Python gate only exists for Linux; a Mac builds it on a Linux builder.
+if test "$(uname -s)" = Darwin; then
+    nix build --no-link --option eval-cache false --no-write-lock-file \
+        --print-build-logs path:.#checks.x86_64-linux.python
+fi
+
 nix develop --option eval-cache false --no-write-lock-file path:. \
     -c clan vars check --flake path:.
