@@ -15,11 +15,11 @@ from collections.abc import Generator, Mapping
 from contextlib import closing, contextmanager, suppress
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
-from typing import NamedTuple, cast, final, override
+from typing import NamedTuple, final, override
 
 import pytest
 
-from conftest import loopback_server
+from conftest import free_port, loopback_server
 
 SCRIPT = Path(__file__).parents[1] / "auth-gateway.py"
 TOKEN = "funnel-" + "0" * 32
@@ -59,13 +59,6 @@ class Reply(NamedTuple):
     status: int
     body: bytes
     headers: list[tuple[str, str]]
-
-
-def free_port() -> int:
-    with closing(socket.socket()) as probe:
-        probe.bind(("127.0.0.1", 0))
-        # getsockname is typed Any; an AF_INET socket yields (host, port)
-        return cast("tuple[str, int]", probe.getsockname())[1]
 
 
 def bearer(token: str) -> dict[str, str]:

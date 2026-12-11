@@ -9,15 +9,14 @@ import sqlite3
 import subprocess
 import sys
 from contextlib import ExitStack, closing
-from http.server import BaseHTTPRequestHandler
 from pathlib import Path
-from typing import TYPE_CHECKING, cast, override
+from typing import TYPE_CHECKING, cast
 
 import pytest
 
 from conftest import json_at as at
 from conftest import json_obj as obj
-from conftest import load_module, loopback_server
+from conftest import load_module, loopback_server, shell_script, static_get_server
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
@@ -49,18 +48,8 @@ def serve() -> Iterator[Callable[[bytes, int], str]]:
     with ExitStack() as stack:
 
         def start(body: bytes, status: int) -> str:
-            class Handler(BaseHTTPRequestHandler):
-                def do_GET(self) -> None:
-                    self.send_response(status)
-                    self.send_header("Content-Length", str(len(body)))
-                    self.end_headers()
-                    _ = self.wfile.write(body)
-
-                @override
-                def log_message(self, format: str, *args: object) -> None:
-                    pass
-
-            server = stack.enter_context(loopback_server(Handler))
+            handler = static_get_server({}, default=(status, body))
+            server = stack.enter_context(loopback_server(handler))
             return f"http://127.0.0.1:{server.server_port}/v1"
 
         yield start
@@ -76,9 +65,7 @@ def install_runtime(home: Path, log: Path) -> None:
     version_dir = home / "runtime" / "versions" / VERSION
     version_dir.mkdir(parents=True)
     _ = (version_dir / ".install-complete").write_text(VERSION, encoding="utf-8")
-    binary = version_dir / "t3"
-    _ = binary.write_text(f'#!/bin/sh\necho "$@" >> {log}\n', encoding="utf-8")
-    binary.chmod(0o755)
+    shell_script(version_dir / "t3", f'echo "$@" >> {log}')
     _ = (home / "runtime" / "service-state.json").write_text(
         json.dumps({"activeVersion": VERSION}), encoding="utf-8"
     )
@@ -119,11 +106,7 @@ def fake_npx(root: Path, body: str) -> Path:
     # A directory holding an `npx` that logs its arguments, then runs `body`.
     bin_dir = root / "bin"
     bin_dir.mkdir()
-    npx = bin_dir / "npx"
-    _ = npx.write_text(
-        f'#!/bin/sh\necho "$@" >> {root / "npx.log"}\n{body}\n', encoding="utf-8"
-    )
-    npx.chmod(0o755)
+    shell_script(bin_dir / "npx", f'echo "$@" >> {root / "npx.log"}\n{body}')
     return bin_dir
 
 

@@ -1,20 +1,25 @@
-"""Shared test scaffolding: loopback servers, path-loaded modules, JSON narrowing."""
+"""Shared test scaffolding: loopback servers, static GET handlers, fakes, narrowing.
+
+The helpers here exist in two shapes: importable functions every suite shares
+(``load_module``, the JSON narrowers) and pytest fixtures/harness builders for
+loopback HTTP fakes and shell-script stand-ins.
+"""
 
 from __future__ import annotations
 
 import importlib.util
 import json
+import socket
 import sys
 import threading
 from contextlib import contextmanager
-from http.server import ThreadingHTTPServer
-from typing import TYPE_CHECKING, TypeIs, cast
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import TYPE_CHECKING, TypeIs, cast, override
 
 import yaml
 
 if TYPE_CHECKING:
     from collections.abc import Generator
-    from http.server import BaseHTTPRequestHandler
     from pathlib import Path
     from types import ModuleType
 
@@ -150,3 +155,70 @@ def json_at(data: Json, *path: str) -> Json:
         assert isinstance(data, dict), f"{key!r} is not inside an object"
         data = data[key]
     return data
+
+
+def free_port() -> int:
+    """Bind and release a loopback port, returning its number.
+
+    Returns:
+        A port that was free moments ago; inherently racy, fine for tests.
+    """
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        # getsockname is typed Any; an AF_INET socket yields (host, port)
+        return cast("tuple[str, int]", probe.getsockname())[1]
+
+
+def shell_script(path: Path, body: str, *, mode: int = 0o755) -> Path:
+    """Write an executable ``#!/bin/sh`` script.
+
+    Args:
+        path: Where the script lives.
+        body: Shell commands; the shebang and trailing newline are added.
+        mode: Permission bits, executable by default.
+
+    Returns:
+        The same path, for chaining.
+    """
+    _ = path.write_text(f"#!/bin/sh\n{body}\n", encoding="utf-8")
+    path.chmod(mode)
+    return path
+
+
+def static_get_server(
+    routes: dict[str, tuple[int, bytes]],
+    *,
+    default: tuple[int, bytes] = (404, b""),
+    content_type: str | None = None,
+    seen_headers: list[dict[str, str]] | None = None,
+) -> type[BaseHTTPRequestHandler]:
+    """Build a handler class answering every GET from a static path map.
+
+    Args:
+        routes: Request path to ``(status, body)``.
+        default: Reply for paths missing from ``routes``; with empty ``routes``
+            every path gets it.
+        content_type: Optional Content-Type header on every reply.
+        seen_headers: When given, each request's headers are appended here.
+
+    Returns:
+        A handler class for ``loopback_server``.
+    """
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            if seen_headers is not None:
+                seen_headers.append(dict(self.headers.items()))
+            status, body = routes.get(self.path, default)
+            self.send_response(status)
+            if content_type is not None:
+                self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            _ = self.wfile.write(body)
+
+        @override
+        def log_message(self, format: str, *args: object) -> None:
+            pass
+
+    return Handler

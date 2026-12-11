@@ -30,7 +30,7 @@ from typing import TYPE_CHECKING, cast, final, override
 
 import pytest
 
-from conftest import loopback_server
+from conftest import loopback_server, shell_script
 
 if TYPE_CHECKING:
     import argparse
@@ -269,15 +269,10 @@ def install(github: GitHub, state: Path, *args: str, verb: str = "install") -> D
 def fake_systemctl(directory: Path, exit_code: int, message: str) -> Path:
     directory.mkdir()
     record = directory / "calls"
-    script = directory / "systemctl"
-    lines = [
-        "#!/bin/sh",
-        f"printf '%s\\n' \"$*\" >> {record}",
-        f"echo '{message}' >&2",
-        f"exit {exit_code}",
-    ]
-    _ = script.write_text("\n".join(lines) + "\n")
-    script.chmod(0o755)
+    shell_script(
+        directory / "systemctl",
+        f"printf '%s\\n' \"$*\" >> {record}\necho '{message}' >&2\nexit {exit_code}",
+    )
     return record
 
 
@@ -314,8 +309,7 @@ def test_update_retries_selected_release_until_running(
             '[ ! -f "$CPA_RESTART_FAIL" ]'
         ),
     }.items():
-        _ = (helpers / name).write_text(f"#!/bin/sh\n{content}\n", encoding="utf-8")
-        (helpers / name).chmod(0o755)
+        shell_script(helpers / name, content)
 
     settings = tmp_path / "settings.yaml"
     secrets = tmp_path / "secrets.json"

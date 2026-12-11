@@ -1,9 +1,7 @@
 """End-to-end tests for the configure.py command line."""
 
-import http.server
 import json
 import os
-import socket
 import string
 import subprocess
 import sys
@@ -11,13 +9,21 @@ from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from operator import itemgetter
 from pathlib import Path
-from typing import Protocol, cast, override
+from typing import Protocol, cast
 
 import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from conftest import is_dict, json_dict, load_module, loopback_server, yaml_dict
+from conftest import (
+    free_port,
+    is_dict,
+    json_dict,
+    load_module,
+    loopback_server,
+    static_get_server,
+    yaml_dict,
+)
 
 SCRIPT = Path(__file__).parents[1] / "configure.py"
 ERROR_PREFIX = "cliproxyapi configure error: "
@@ -464,36 +470,21 @@ class UpstreamState:
         self.headers: list[dict[str, str]] = []
 
 
-def make_handler(state: UpstreamState) -> type[http.server.BaseHTTPRequestHandler]:
-    class Handler(http.server.BaseHTTPRequestHandler):
-        def do_GET(self) -> None:
-            state.headers.append(dict(self.headers.items()))
-            status, body = RESPONSES.get(self.path, (404, b"{}"))
-            self.send_response(status)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            _ = self.wfile.write(body)
-
-        @override
-        def log_message(self, format: str, *args: object) -> None:
-            pass
-
-    return Handler
-
-
 @pytest.fixture
 def upstream() -> Iterator[tuple[str, UpstreamState]]:
     state = UpstreamState()
-    with loopback_server(make_handler(state)) as server:
+    handler = static_get_server(
+        RESPONSES,
+        default=(404, b"{}"),
+        content_type="application/json",
+        seen_headers=state.headers,
+    )
+    with loopback_server(handler) as server:
         yield f"http://127.0.0.1:{server.server_address[1]}", state
 
 
 def dead_url() -> str:
-    with socket.socket() as sock:
-        sock.bind(("127.0.0.1", 0))
-        port = cast("int", sock.getsockname()[1])
-    return f"http://127.0.0.1:{port}/v1"
+    return f"http://127.0.0.1:{free_port()}/v1"
 
 
 def discovery_settings(base_url: str, exclude: Sequence[str] = ("hidden",)) -> str:

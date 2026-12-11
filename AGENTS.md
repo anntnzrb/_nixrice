@@ -245,7 +245,10 @@ tool several modules share becomes its own package.
   uv2nix, not a hand-pinned wheel
 - Tests live in `tests/` beside the script and drive it through its real
   entry point; fakes stand in only for the network, the clock and external
-  executables
+  executables. Shared pytest fixtures and helpers (loopback servers,
+  `load_module`, narrowers, `shell_script`, `free_port`, `static_get_server`)
+  live in the root `conftest.py`; test files never define their own copies —
+  extend `conftest.py` and migrate copies in the same change
 - The root `pyproject.toml` holds tool configuration only. Ruff (`ALL`,
   preview) runs through treefmt; `checks.python` runs basedpyright (`all`)
   over every `.py`, then pytest under coverage with 100% branch coverage of
