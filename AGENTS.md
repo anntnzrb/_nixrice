@@ -13,7 +13,8 @@ clan.nix                     inventory: machines + tags, service instances
 flake.nix                    inputs; flake-parts: systems, shared pkgs, Clan, exported modules
 flake/                       flake-parts modules: dev.nix = formatter, hooks, checks, dev shell
 lib/                         lib.liberion: default.nix (identity, module helpers) re-exports
-                             discovery.nix, services.nix (user jobs), fleet.nix, darwin.nix
+                             discovery.nix, services.nix (user services/jobs and shared helpers),
+                             fleet.nix, darwin.nix
 modules/
 ├── base/<name>/             always imported (every machine of the class / every home)
 ├── features/<category>/<name>/   opt-in, imported by machines, profiles or other features
@@ -165,7 +166,8 @@ in
 
 Module layout, so every file reads the same:
 - Head: a bare attrset when no argument is used (never `_:`); otherwise the
-  arguments in alphabetical order with `...` last
+  arguments in alphabetical order with `...` last. This holds for every
+  attrset lambda head in the repo — modules, lib helpers, flake-parts modules
 - Top-level keys in the order `_class`, `key`, `imports`, `disabledModules`,
   `options`, `config`; a module that declares `options` puts everything else
   under `config`. Clan services: `_class`, `manifest`, `roles`, `perMachine`
@@ -183,7 +185,10 @@ Module layout, so every file reads the same:
 
 Helpers live in `lib/` (`lib.liberion`, assembled in `lib/default.nix`); read it before writing a
 module, its exports are the list, not this file. Prefer precise types (`enum`,
-`package`, `port`) over `str`.
+`package`, `port`) over `str`. Before writing systemd env serialization, zsh
+integration caching, SSH host/port formatting, fleet peer enumeration,
+launchd labels or checkout jobs: grep `lib/services.nix` and `lib/fleet.nix`.
+The helpers exist; reinventing them is a defect.
 
 Shared code goes in `lib.liberion`, not in copies. Before writing a block, grep
 `modules/` for the same shape: launchd agent, activation snippet, `defaults`
@@ -258,7 +263,10 @@ tool several modules share becomes its own package.
   `pytest`, `basedpyright`, `ruff check`
 - Shell is a `writeShellApplication` (shellcheck and strict options at build
   time), with the body in a `.sh` file beside the module once it holds logic.
-  `writeShellScript` only for a few lines without branching
+  `writeShellScript` only for a few lines without branching. When shellcheck
+  SC2310/SC2312 fires on a command substitution in a condition, extract it
+  into a variable on its own line instead of a disable directive; a disable
+  needs the real reason in its comment
 - Pass fixed wrapper configuration through named `writeShellApplication.runtimeEnv`
   values rather than long positional argument lists. Keep command-line arguments
   for inputs callers actually vary.
@@ -365,7 +373,7 @@ Evaluation reads the working tree through `path:.`, so new files count without
 - `just test`: run `tests/` (lib discovery + every machine keeps fleet SSH access); fast
 - `just report [ref]`: what your change does to each machine and home (packages, files, services, users, env, PATH order) versus `ref`; empty = no behaviour change; minutes
 - `just snap`: print every machine/home drvPath, a quick "does it still evaluate"; fast
-- `just probes`: locally import every feature into a real host in one unsharded `nix-eval-jobs` run; fails if the set that does not evaluate differs from `tests/probe-errors.txt` (`PROBE_WORKERS`, default one per core; `PROBE_MAX_MEMORY`); slow
+- `just probes`: locally import every feature into a real host with `nix-eval-jobs`; `probes.nix` takes `target`/`part`/`parts` so the run can shard (`probe.sh` validates `part < parts`, `probe-plan.sh` generates the CI matrix); fails if the set that does not evaluate differs from `tests/probe-errors.txt` (`PROBE_WORKERS`, default one per core; `PROBE_MAX_MEMORY`); slow
 - `just drvdiff [ref]`: prove a pure refactor, machine, home **and** per-feature drvPaths identical to `ref` (the only check covering features no machine uses); slow
 - `just check`: the CI gate, flake-checker, one `nix flake check` (formatting, lint hooks, tests; `--all-systems` on Linux), `clan vars check`; minutes
 - `just fmt`: treefmt (`flake/dev.nix`: nixfmt, shfmt, just); use this, not `nixpkgs#nixfmt`; fast
@@ -374,7 +382,12 @@ Evaluation reads the working tree through `path:.`, so new files count without
 - Before handing off any change: `just report` (state the result), then `just check`
 - A refactor that should not change behaviour: `just report` must be empty; for
   changes to features no machine imports, also `just drvdiff`. Explain any drvPath
-  diff with `nix run nixpkgs#nix-diff -- <old.drv> <new.drv>`
+  diff with `nix run nixpkgs#nix-diff -- <old.drv> <new.drv>`.
+  A change to a `lib.liberion` helper is byte-sensitive: `just report` must be
+  empty before handoff, verified against a clean baseline (`drvdiff` on a dirty
+  tree compares a `path:` copy, so source-hash noise makes identical drvs
+  impossible for any content edit). Any diff means the helper is
+  under-parameterized: fix the helper, not the diff
 - `tests/probe-errors.txt` lists modules expected not to evaluate on their probe
   host (`scripts/ci/probes.nix`): genuine platform mismatches only, e.g. a
   Linux-only home feature probed on darwin. Add a line when your feature is one
@@ -449,12 +462,15 @@ Deploys are supervised: the owner agrees, agents may execute.
   generate secrets with `clan vars generate <machine>`, never by hand
 
 ### CI (`.github/workflows/`)
-- `ci.yml`: `just check` (Linux; it evaluates darwin too), target-based probe
-  shards (Home Manager targets alternate sorted module names between two jobs),
-  and on PRs the `just report` summary against the base branch.
+- `ci.yml`: `just check` (Linux; it evaluates darwin too), then
+  `probe-plan.sh` reads the shard count from `scripts/ci/parts.nix` and
+  generates a dynamic matrix of target-based probe shards (sorted module
+  names alternate across shards) run by `probe-shards`, gated by the required
+  `probes` job; on PRs the `just report` summary against the base branch.
   Each shard compares its output against the matching subset of
-  `tests/probe-errors.txt`; the required `probes` gate succeeds only when all
-  shards succeed. Pushes that only touch docs (`**/*.md`, `docs/`,
+  `tests/probe-errors.txt`. The shard count lives only in
+  `scripts/ci/parts.nix`; never write a count anywhere else — everything
+  derives from it. Pushes that only touch docs (`**/*.md`, `docs/`,
   `COPYING`) skip it; PRs always run it because the `dev` ruleset requires
   `check`, `probes` and `builds`, and a path-filtered required check never
   reports and blocks merge
@@ -487,8 +503,8 @@ Deploys are supervised: the owner agrees, agents may execute.
   state define `cleanup()` then source `scripts/ci/cleanup.sh` (traps EXIT and
   re-raises HUP/INT/TERM, which dash would skip)
 - Waiting on a PR: one blocking `gh pr checks <N> --watch --interval 60`
-  with a 30 min shell timeout, never sleep loops. Right after `gh pr create`,
-  checks take ~20 s to register. Still running past ~25 min: inspect
+  with a shell timeout, never sleep loops. Give checks a moment to register
+  right after `gh pr create`. A run that looks stuck: inspect
   `gh run view <id> --json jobs` instead of waiting longer
 
 ### Upstream references
