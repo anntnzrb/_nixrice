@@ -25,7 +25,7 @@ in
   };
 
   config = {
-    liberion.desktop.xsession.launcher = "wm-exec-herbstluftwm";
+    liberion.desktop.xsession.launchers = [ "wm-exec-herbstluftwm" ];
 
     xsession = {
       initExtra = lib.liberion.xorg.mkAutostartScript cfg.autoStart;

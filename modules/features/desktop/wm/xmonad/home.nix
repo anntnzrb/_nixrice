@@ -31,7 +31,7 @@ in
   };
 
   config = {
-    liberion.desktop.xsession.launcher = "wm-exec-xmonad";
+    liberion.desktop.xsession.launchers = [ "wm-exec-xmonad" ];
 
     xsession = {
       initExtra = lib.liberion.xorg.mkAutostartScript cfg.autoStart;

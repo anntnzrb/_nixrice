@@ -22,7 +22,7 @@ in
   };
 
   config = {
-    liberion.desktop.xsession.launcher = "wm-exec-awesome";
+    liberion.desktop.xsession.launchers = [ "wm-exec-awesome" ];
 
     xsession = {
       windowManager.awesome.enable = true;
