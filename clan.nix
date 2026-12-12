@@ -142,6 +142,7 @@ in
         beirut = { };
         oulu = { };
         solna = { };
+        zadar = { };
       };
     };
 
