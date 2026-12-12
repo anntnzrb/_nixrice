@@ -81,7 +81,7 @@ def test_quiet_when_nothing_undeclared(tmp_path: Path) -> None:
 def test_step_failure_sets_status_but_continues(tmp_path: Path) -> None:
     script = (
         'printf \'%s\\n\' "$1" >> "$BREW_STEPS"\n'
-        'if [ "$1" = upgrade ]; then exit 1; fi\n'
+        'if [ "$1" = upgrade ]; then echo "upgrade denied" >&2; exit 7; fi\n'
         'case "$1" in\n'
         "  list) printf 'firefox\\n';;\n"
         "  leaves) printf 'git\\n';;\n"
@@ -108,6 +108,7 @@ def test_step_failure_sets_status_but_continues(tmp_path: Path) -> None:
         check=False,
     )
     assert done.returncode == 1
+    assert done.stderr == "brew: upgrade failed (exit 7)\nupgrade denied\n"
     assert steps.read_text(encoding="utf-8").splitlines() == [
         "update",
         "upgrade",
@@ -122,4 +123,8 @@ def test_listing_failure_sets_status(tmp_path: Path) -> None:
     brew = write_brew(tmp_path, script)
     done = run_maintenance(tmp_path, brew)
     assert done.returncode == 1
+    assert done.stderr.splitlines() == [
+        "brew: list failed (exit 1)",
+        "brew: leaves failed (exit 1)",
+    ]
     assert not done.stdout

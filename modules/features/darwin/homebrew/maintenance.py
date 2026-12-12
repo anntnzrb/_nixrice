@@ -15,12 +15,16 @@ def run(argv: list[str]) -> subprocess.CompletedProcess[str]:
     Returns:
         The completed process.
     """
-    return subprocess.run(  # noqa: S603 - fixed argv
+    result = subprocess.run(  # noqa: S603 - fixed argv
         argv,
         capture_output=True,
         text=True,
         check=False,
     )
+    if result.returncode:
+        print(f"brew: {argv[1]} failed (exit {result.returncode})", file=sys.stderr)
+        print(result.stderr or result.stdout, file=sys.stderr, end="")
+    return result
 
 
 def report(kind: str, declared: str, argv: list[str]) -> bool:
