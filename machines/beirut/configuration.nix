@@ -11,6 +11,7 @@
     stremio
     t3-desktop
     tailscale
+    tern-desktop
     tinycast
     ui
   ];
