@@ -6,6 +6,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 from typing import final
 
@@ -80,6 +81,7 @@ class Fleet:
                 **os.environ,
                 "PYTHONPATH": str(LIB),
                 "TERN": str(self.bin / tern),
+                "TERN_DOMAIN": "example",
                 "TERN_FLEET": hosts,
                 "TERN_SOAK": "86400",
                 "TERN_TIMEOUT": "1",
@@ -182,3 +184,32 @@ def test_fails_without_a_tern_binary(fleet: Fleet) -> None:
     assert result.returncode == 1
     assert "tern failed:" in result.stdout
     assert "No such file" in result.stdout
+
+
+LEFT_FLEET = (
+    "annt@zadar.example\tzadar\n"
+    "annt@old.example:8376\told\n"
+    "annt@phone.elsewhere\tphone\n"
+    "annt@01abcdef\tpocket\n"
+)
+
+
+def test_forgets_hosts_that_left_the_fleet(fleet: Fleet) -> None:
+    _ = (fleet.bin / "hosts").write_text(LEFT_FLEET, encoding="utf-8")
+    fleet.seed({"version": VERSION, "since": time.time(), "updated": {"old": VERSION}})
+
+    result = fleet.run()
+
+    assert result.returncode == 0, result.stdout
+    assert fleet.calls() == ["forget annt@old.example:8376"]
+    assert fleet.saved_state()["updated"] == {}
+
+
+def test_reports_a_failed_forget(fleet: Fleet) -> None:
+    _ = (fleet.bin / "hosts").write_text(LEFT_FLEET, encoding="utf-8")
+    _ = (fleet.bin / "fail").write_text("annt@old.example:8376\n", encoding="utf-8")
+
+    result = fleet.run()
+
+    assert result.returncode == 1
+    assert "old: forget failed: annt@old.example:8376 unreachable" in result.stdout

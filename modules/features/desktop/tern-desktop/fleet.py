@@ -1,8 +1,9 @@
-"""Set up Tern on fleet hosts and update them once this machine's build has soaked.
+"""Keep Tern's saved hosts equal to the fleet, updating them once a build has soaked.
 
-A host missing from `tern remote hosts` is set up at once. A saved host is
+A fleet host missing from `tern remote hosts` is set up at once. A saved host is
 updated with `tern remote update` once the local Tern has run the same version
-for `TERN_SOAK` seconds, at most once per local version.
+for `TERN_SOAK` seconds, at most once per local version. A saved host under
+`TERN_DOMAIN` that left the fleet is forgotten; hosts outside it are left alone.
 """
 
 from __future__ import annotations
@@ -61,17 +62,50 @@ def save(path: Path, state: State) -> None:
     )
 
 
-def saved_hosts(listing: str) -> set[str]:
-    """Read the host names `tern remote hosts` prints after each address.
+def saved_hosts(listing: str) -> dict[str, str]:
+    """Read the `address<TAB>name` lines `tern remote hosts` prints.
 
     Returns:
-        The saved host names.
+        Each saved host's name mapped to its address.
     """
     return {
-        fields[-1]
+        fields[-1]: fields[0]
         for line in listing.splitlines()
         if len(fields := line.split("\t")) > 1
     }
+
+
+def in_domain(address: str, domain: str) -> bool:
+    """Tell whether a `[user@]host[:port]` address names a host under `domain`.
+
+    Returns:
+        True for a host name ending in `.domain`.
+    """
+    host = address.rpartition("@")[2].partition(":")[0]
+    return host.endswith(f".{domain}")
+
+
+def plan(
+    state: State, saved: dict[str, str], *, soaked: bool
+) -> list[tuple[str, str, str]]:
+    """List the steps that bring the saved hosts to the fleet.
+
+    Returns:
+        `(name, action, target)` triples: forgets first, then setups and updates.
+    """
+    fleet = os.environ["TERN_FLEET"].split()
+    domain = os.environ["TERN_DOMAIN"]
+    steps = [
+        (name, "forget", address)
+        for name, address in saved.items()
+        if name not in fleet and in_domain(address, domain)
+    ]
+    for host in fleet:
+        if host not in saved:
+            steps.append((host, "setup", host))
+        elif soaked and state.updated.get(host) != state.version:
+            steps.append((host, "update", host))
+    return steps
 
 
 def load(path: Path, version: str) -> State:
@@ -94,10 +128,10 @@ def load(path: Path, version: str) -> State:
 
 
 def reconcile(path: Path) -> int:
-    """Set up and update every configured host.
+    """Forget, set up and update hosts until the saved ones match the fleet.
 
     Returns:
-        0 when every host is set up and current, 1 otherwise.
+        0 when every step succeeded, 1 otherwise.
     """
     probe = tern("--version")
     listing = tern("remote", "hosts")
@@ -106,25 +140,21 @@ def reconcile(path: Path) -> int:
         return 1
     state = load(path, probe.stdout.strip())
     save(path, state)
-    saved = saved_hosts(listing.stdout)
     soaked = time.time() - state.since >= int(os.environ["TERN_SOAK"])
     failed = False
-    for host in os.environ["TERN_FLEET"].split():
-        if host not in saved:
-            action = "setup"
-        elif soaked and state.updated.get(host) != state.version:
-            action = "update"
-        else:
-            continue
-        result = tern("remote", action, host)
+    for host, action, target in plan(state, saved_hosts(listing.stdout), soaked=soaked):
+        result = tern("remote", action, target)
         output = (result.stdout + result.stderr).strip()
-        if result.returncode == 0:
-            state.updated[host] = state.version
-            save(path, state)
-            say(f"{host}: {output.splitlines()[-1] if output else action + ' done'}")
-        else:
+        if result.returncode != 0:
             failed = True
             say(f"{host}: {action} failed: {output}")
+            continue
+        if action == "forget":
+            _ = state.updated.pop(host, None)
+        else:
+            state.updated[host] = state.version
+        save(path, state)
+        say(f"{host}: {output.splitlines()[-1] if output else action + ' done'}")
     return 1 if failed else 0
 
 
