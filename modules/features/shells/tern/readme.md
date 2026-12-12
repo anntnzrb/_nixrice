@@ -1,0 +1,2 @@
+- Tern's binary (`~/.local/share/tern/build/tern`, linked from `~/.local/bin/tern`) and `tern-remote.service` belong to Tern: `tern remote setup <host>` installs them and `tern remote update <host>` replaces the binary in place. Do not package them or declare the unit; the builds sit behind a sign-in, and a Nix-owned copy would fight in-place updates
+- A host gets Tern from a signed-in Tern on the frontend: beirut's `tern-fleet` job (`desktop/tern-desktop`) sets up every headless fleet host that is not saved yet, or run `tern remote setup <host>` there by hand
