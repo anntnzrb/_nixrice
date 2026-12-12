@@ -12,6 +12,7 @@ let
       script = ./cleanup.py;
       runtimeEnv = {
         LSREGISTER = "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister";
+        TCC_DATABASE = "/Library/Application Support/com.apple.TCC/TCC.db";
       };
     }
   );

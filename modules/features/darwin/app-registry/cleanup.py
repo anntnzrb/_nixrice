@@ -2,9 +2,12 @@
 
 import os
 import re
+import sqlite3
 import subprocess
 import sys
+from contextlib import closing
 from pathlib import Path
+from typing import cast
 
 
 def missing(path: Path) -> bool:
@@ -47,12 +50,36 @@ def prune() -> None:
         print(f"app-registry: unregistered {len(stale)} missing apps")
 
 
+def audit() -> None:
+    """Report path decisions only. Bundle IDs and live denials are intentional."""
+    database = Path(os.environ["TCC_DATABASE"])
+    with closing(sqlite3.connect(database.as_uri() + "?mode=ro", uri=True)) as db:
+        rows = cast(
+            "list[tuple[str, str]]",
+            db.execute(
+                "SELECT service, client FROM access WHERE client_type = 1"
+            ).fetchall(),
+        )
+    for service, client in rows:
+        path = Path(client)
+        if path.is_absolute() and missing(path):
+            print(
+                f"app-registry: review {service!r} in Privacy & Security,",
+                f"missing executable {client!r}",
+                file=sys.stderr,
+            )
+
+
 def main() -> None:
     """Keep activation and the independent audit running on macOS errors."""
     try:
         prune()
     except (OSError, subprocess.SubprocessError, UnicodeError) as error:
         print(f"app-registry: Launch Services unavailable: {error}", file=sys.stderr)
+    try:
+        audit()
+    except sqlite3.Error as error:
+        print(f"app-registry: privacy audit unavailable: {error}", file=sys.stderr)
 
 
 if __name__ == "__main__":

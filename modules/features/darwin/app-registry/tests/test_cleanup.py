@@ -1,8 +1,10 @@
 """Exercise the switch hook with a real SQLite database and fake Launch Services."""
 
 import os
+import sqlite3
 import subprocess
 import sys
+from contextlib import closing
 from pathlib import Path
 
 from conftest import shell_script
@@ -17,6 +19,7 @@ def run(home: Path) -> subprocess.CompletedProcess[str]:
             **os.environ,
             "HOME": str(home),
             "LSREGISTER": str(home / "lsregister"),
+            "TCC_DATABASE": str(home / "TCC.db"),
         },
         text=True,
         capture_output=True,
@@ -65,15 +68,36 @@ case "$1" in
 esac
 """,
     )
+    database = home / "TCC.db"
+    with closing(sqlite3.connect(database)) as db, db:
+        _ = db.execute(
+            "CREATE TABLE access(service TEXT, client TEXT, client_type INT)"
+        )
+        _ = db.executemany(
+            "INSERT INTO access VALUES (?, ?, ?)",
+            [
+                ("Accessibility", str(stale), 1),
+                ("Disk", str(live), 1),
+                ("Bundle", "so.stencil.tern", 0),
+                ("Relative", "relative", 1),
+            ],
+        )
+    before = database.read_bytes()
     result = run(home)
     assert "unregistered 2" in result.stdout
+    assert len(result.stderr.splitlines()) == 1
+    assert "Accessibility" in result.stderr
+    assert str(stale) in result.stderr
     assert not run(home).stdout
     assert (home / "removed").read_text(encoding="utf-8").splitlines() == [
         str(stale),
         str(cache),
     ]
+    assert database.read_bytes() == before
 
 
 def test_unavailable_services_do_not_block_switch(tmp_path: Path) -> None:
     result = run(tmp_path)
     assert "Launch Services unavailable" in result.stderr
+    assert "privacy audit unavailable" in result.stderr
+    assert not (tmp_path / "TCC.db").exists()
