@@ -9,6 +9,8 @@ from contextlib import closing
 from pathlib import Path
 from typing import cast
 
+import liberion
+
 
 def missing(path: Path) -> bool:
     """Distinguish missing paths from unreadable ones.
@@ -53,7 +55,9 @@ def prune() -> None:
 def audit() -> None:
     """Report path decisions only. Bundle IDs and live denials are intentional."""
     database = Path(os.environ["TCC_DATABASE"])
-    with closing(sqlite3.connect(database.as_uri() + "?mode=ro", uri=True)) as db:
+    with closing(
+        sqlite3.connect(database.as_uri() + "?mode=ro", uri=True, timeout=0)
+    ) as db:
         rows = cast(
             "list[tuple[str, str]]",
             db.execute(
@@ -72,14 +76,26 @@ def audit() -> None:
 
 def main() -> None:
     """Keep activation and the independent audit running on macOS errors."""
-    try:
-        prune()
-    except (OSError, subprocess.SubprocessError, UnicodeError) as error:
-        print(f"app-registry: Launch Services unavailable: {error}", file=sys.stderr)
+    pending = Path(os.environ["AUDIT_PENDING"])
+    retry = sys.argv[1:] == ["--audit-only"]
+    if not retry:
+        try:
+            prune()
+        except (OSError, subprocess.SubprocessError, UnicodeError) as error:
+            print(
+                f"app-registry: Launch Services unavailable: {error}", file=sys.stderr
+            )
+    # Even a denied database open registers the launchd executable in TCC.
+    if sys.argv[1:] == ["--defer-audit"]:
+        liberion.write_atomic(pending, "")
+        return
     try:
         audit()
     except sqlite3.Error as error:
-        print(f"app-registry: privacy audit unavailable: {error}", file=sys.stderr)
+        if not retry or error.sqlite_errorcode != sqlite3.SQLITE_CANTOPEN:
+            print(f"app-registry: privacy audit unavailable: {error}", file=sys.stderr)
+    else:
+        pending.unlink(missing_ok=True)
 
 
 if __name__ == "__main__":

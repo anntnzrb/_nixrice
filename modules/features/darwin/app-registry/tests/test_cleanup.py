@@ -12,12 +12,14 @@ from conftest import shell_script
 SCRIPT = Path(__file__).parents[1] / "cleanup.py"
 
 
-def run(home: Path) -> subprocess.CompletedProcess[str]:
+def run(home: Path, *args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(  # noqa: S603 - local test entry point
-        [sys.executable, SCRIPT],
+        [sys.executable, SCRIPT, *args],
         env={
             **os.environ,
             "HOME": str(home),
+            "PYTHONPATH": str(SCRIPT.parents[4] / "lib"),
+            "AUDIT_PENDING": str(home / "pending"),
             "LSREGISTER": str(home / "lsregister"),
             "TCC_DATABASE": str(home / "TCC.db"),
         },
@@ -101,3 +103,28 @@ def test_unavailable_services_do_not_block_switch(tmp_path: Path) -> None:
     assert "Launch Services unavailable" in result.stderr
     assert "privacy audit unavailable" in result.stderr
     assert not (tmp_path / "TCC.db").exists()
+
+
+def test_defer_never_opens_tcc_and_only_success_clears_pending(tmp_path: Path) -> None:
+    _ = shell_script(tmp_path / "lsregister", 'echo "$1" >> "$HOME/calls"')
+    deferred = run(tmp_path, "--defer-audit")
+    assert not deferred.stderr
+    assert not (tmp_path / "TCC.db").exists()
+    pending = tmp_path / "pending"
+    assert pending.is_file()
+    assert not run(tmp_path, "--audit-only").stderr
+    assert pending.is_file()
+    with closing(sqlite3.connect(tmp_path / "TCC.db")) as db, db:
+        assert "no such table" in run(tmp_path, "--audit-only").stderr
+        assert pending.is_file()
+        _ = db.execute(
+            "CREATE TABLE access(service TEXT, client TEXT, client_type INT)"
+        )
+        _ = db.execute(
+            "INSERT INTO access VALUES ('Disk', ?, 1)", (str(tmp_path / "gone"),)
+        )
+    retried = run(tmp_path, "--audit-only")
+    assert "gone" in retried.stderr
+    assert "Launch Services" not in retried.stderr
+    assert not pending.exists()
+    assert (tmp_path / "calls").read_text(encoding="utf-8") == "-dump\n"
