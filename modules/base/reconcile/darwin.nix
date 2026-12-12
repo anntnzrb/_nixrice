@@ -233,6 +233,7 @@ let
           "Calendar"
           "Camera"
           "Contacts"
+          "DeveloperTool"
           "ListenEvent"
           "Microphone"
           "Photos"
