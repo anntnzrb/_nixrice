@@ -264,6 +264,10 @@ def update(ctx: Context) -> int:
     target = [version] if version else ["--channel", ctx.channel]
     if sys.platform != "darwin":
         return run([str(binary), "update", "--yes", *target])
+    # T3 sees its disabled upstream job as stale even when our launcher is current.
+    if version == binary.parent.name:
+        say(f"already on {version} (stable)")
+        return stabilize(ctx)
     result = run([str(binary), "update", *target], unattended=True)
     stabilized = stabilize(ctx)
     return result or stabilized

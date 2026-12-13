@@ -1255,6 +1255,25 @@ def test_stable_update_falls_back_to_native_lookup(
     assert darwin.commands[-1][1:] == ["update", "--yes", "--channel", "stable"]
 
 
+def test_current_darwin_stabilizes_without_reinstalling(
+    darwin: DarwinService, declared: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("T3_GH", "/test/gh")
+    runtime = darwin.home / "runtime"
+    current = runtime / "versions/1.2.3"
+    _ = (runtime / "versions" / VERSION).rename(current)
+    _ = (current / ".install-complete").write_text("1.2.3", encoding="utf-8")
+    _ = (runtime / "service-state.json").write_text(
+        json.dumps({"activeVersion": "1.2.3"}), encoding="utf-8"
+    )
+    assert darwin.invoke(declared, "update", "stable") == 0
+    darwin.reconcile()
+    assert darwin.running == {darwin.ours}
+    darwin.commands.clear()
+    assert darwin.invoke(declared, "update", "stable") == 0
+    assert darwin.actions() == ["api", "print", "disable", "print"]
+
+
 def test_linux_update_preserves_yes_and_inherited_stdin(
     darwin: DarwinService, declared: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
