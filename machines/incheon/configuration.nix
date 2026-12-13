@@ -1,5 +1,7 @@
-{ inputs, ... }: {
-  imports = [ inputs.self.darwinModules.rex ];
+{ inputs, lib, ... }: {
+  imports = [
+    (lib.liberion.routeHome [ (inputs.self + "/modules/base/core/home.nix") ])
+  ];
 
   nixpkgs.hostPlatform = "aarch64-darwin";
 

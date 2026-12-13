@@ -322,8 +322,9 @@ share becomes its own package.
 - X11 WM features add their alias name to `liberion.desktop.xsession.launchers`
   instead of hardcoding startx aliases; workspace 1-9 focus/move keybindings are generated with
   `lib.liberion.wm.forWorkspaces`, never enumerated by hand
-- `shells/rex` peers derive from inventory via `lib.liberion.fleetMembers`
-  excluding the `archived` and `wsl` tags; there is no peers file
+- `shells/rex` (imported by no machine) peers derive from inventory via
+  `lib.liberion.fleetMembers` excluding the `archived` and `wsl` tags; there is
+  no peers file
 - `network/dhcp` and NetworkManager are mutually exclusive (NM forces
   `networking.useDHCP = false`)
 - `hardware/disko-xfs` wipes its target device on install; use `/dev/disk/by-id`

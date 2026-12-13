@@ -7,7 +7,6 @@
     essentials
     firefox
     ghostty
-    rex-desktop
     safari
     stremio
     t3-desktop
