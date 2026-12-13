@@ -205,6 +205,22 @@ def probe_parts() -> int:
     return int((HERE / "parts.nix").read_text(encoding="utf-8").strip())
 
 
+def default_workers(memory_mib: int) -> int:
+    """Use one worker per core, but no more than half of physical memory holds.
+
+    Each nix-eval-jobs worker may grow to ``memory_mib`` before it restarts, so
+    one per core on a host with less memory than cores times that limit drives
+    the kernel OOM killer into unrelated services. The other half stays free
+    for the evaluator's parent, the Nix daemon and the host's own services.
+
+    Returns:
+        The worker count, at least one.
+    """
+    cores = os.cpu_count() or 1
+    total = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES")
+    return max(1, min(cores, total // 2 // (memory_mib * 1024 * 1024)))
+
+
 def unknown(arg: str) -> NoReturn:
     """Reject an invalid probe target.
 
@@ -252,8 +268,8 @@ def probe_output(root: Path, arg: str) -> str:
             src, tree, ignore=shutil.ignore_patterns(".git"), symlinks=True
         )
         flake = f"path:{tree}"
-        workers = os.environ.get("PROBE_WORKERS") or str(os.cpu_count() or 1)
         memory = os.environ.get("PROBE_MAX_MEMORY") or "2048"
+        workers = os.environ.get("PROBE_WORKERS") or str(default_workers(int(memory)))
         expr = f'import {HERE}/probes.nix {{ flake = "{flake}"; }}'
         if target is not None:
             expr = (

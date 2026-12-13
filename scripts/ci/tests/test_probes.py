@@ -196,7 +196,9 @@ def test_defaults_and_target_matrix(probes_env: dict[str, str]) -> None:
     assert done.returncode == 0
     assert done.stdout == EXPECTED_ALL
     log = Path(probes_env["MOCK_LOG"]).read_text(encoding="utf-8")
-    assert f"workers={os.cpu_count()}" in log
+    cores = os.cpu_count() or 1
+    memory = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES")
+    assert f"workers={max(1, min(cores, memory // 2 // 2048 // 1024**2))}\n" in log
     assert "memory=2048\n" in log
 
     probes_env["PROBE_WORKERS"] = "7"
