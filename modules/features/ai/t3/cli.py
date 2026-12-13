@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import shutil
 import sqlite3
 import subprocess
@@ -208,6 +209,37 @@ def bootstrap(ctx: Context) -> int:
     return run([str(binary), "service", "restart"]) if binary else 1
 
 
+def stable_version(channel: str) -> str | None:
+    """Use the authenticated gh wrapper without passing its token to T3.
+
+    Returns:
+        An exact stable version, or None to use T3's channel lookup.
+    """
+    gh = os.environ.get("T3_GH")
+    if channel != "stable" or not gh:
+        return None
+    try:
+        response = subprocess.run(  # noqa: S603 - Nix supplies the gh executable
+            [
+                gh,
+                "api",
+                "--hostname",
+                "github.com",
+                "repos/pingdotgg/t3code/releases/latest",
+                "--jq",
+                ".tag_name",
+            ],
+            capture_output=True,
+            check=True,
+            timeout=30,
+        )
+    except (OSError, subprocess.SubprocessError):
+        say("gh lookup failed; using T3's channel lookup")
+        return None
+    tag = response.stdout.strip()
+    return tag[1:].decode() if re.fullmatch(rb"v[0-9]+\.[0-9]+\.[0-9]+", tag) else None
+
+
 def update(ctx: Context) -> int:
     """Install the channel head, restarting the service only when idle.
 
@@ -228,9 +260,11 @@ def update(ctx: Context) -> int:
     if busy:
         say(f"{busy} thread(s) running; postponing the update")
         return 0
+    version = stable_version(ctx.channel)
+    target = [version] if version else ["--channel", ctx.channel]
     if sys.platform != "darwin":
-        return run([str(binary), "update", "--yes", "--channel", ctx.channel])
-    result = run([str(binary), "update", "--channel", ctx.channel], unattended=True)
+        return run([str(binary), "update", "--yes", *target])
+    result = run([str(binary), "update", *target], unattended=True)
     stabilized = stabilize(ctx)
     return result or stabilized
 

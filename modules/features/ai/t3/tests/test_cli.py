@@ -861,6 +861,7 @@ class DarwinService:
         self.interruptions: set[str] = set()
         self.timeouts: set[str] = set()
         self.update_status: int = 0
+        self.release_tag: bytes = b"v1.2.3\n"
         self.stdin: int | None = None
         self.plist: Path = (
             home.parent / "Library/LaunchAgents/com.t3tools.t3code.service.plist"
@@ -940,7 +941,17 @@ class DarwinService:
         target = argv[-1]
         status = 0
         output = b""
-        if argv[0] == "/bin/cp":
+        if argv[0] == "/test/gh":
+            assert argv[1:] == [
+                "api",
+                "--hostname",
+                "github.com",
+                "repos/pingdotgg/t3code/releases/latest",
+                "--jq",
+                ".tag_name",
+            ]
+            output = self.release_tag
+        elif argv[0] == "/bin/cp":
             _ = shutil.copytree(argv[2], argv[3])
         elif action == "print":
             status = 0 if target in self.loaded else 1
@@ -975,14 +986,16 @@ class DarwinService:
         self.stdin = stdin
         return self.update_status
 
-    def invoke(self, declared: Path, command: str = "stabilize") -> int:
+    def invoke(
+        self, declared: Path, command: str = "stabilize", channel: str = "nightly"
+    ) -> int:
         _ = declared.with_name("client-settings.json").write_text(
             json.dumps(CLIENT_SETTINGS), encoding="utf-8"
         )
         return self.main([
             command,
             "--channel",
-            "nightly",
+            channel,
             "--settings",
             str(declared),
             "--gateway",
@@ -1210,6 +1223,36 @@ def test_stabilize_is_a_noop_on_linux(
     monkeypatch.setattr(sys, "platform", "linux")
     assert darwin.invoke(declared) == 0
     assert not darwin.commands
+
+
+@pytest.mark.parametrize("platform", ["darwin", "linux"])
+def test_stable_update_uses_exact_release(
+    darwin: DarwinService,
+    declared: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    platform: str,
+) -> None:
+    monkeypatch.setenv("T3_GH", "/test/gh")
+    monkeypatch.setattr(sys, "platform", platform)
+    assert darwin.invoke(declared, "update", "stable") == 0
+    flags = ["--yes"] if platform == "linux" else []
+    assert darwin.commands[1][1:] == ["update", *flags, "1.2.3"]
+
+
+@pytest.mark.parametrize("failure", ["unconfigured", "error", "prerelease"])
+def test_stable_update_falls_back_to_native_lookup(
+    darwin: DarwinService, declared: Path, monkeypatch: pytest.MonkeyPatch, failure: str
+) -> None:
+    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.setenv("T3_GH", "/test/gh")
+    if failure == "unconfigured":
+        monkeypatch.delenv("T3_GH")
+    elif failure == "error":
+        darwin.failures.add("api")
+    else:
+        darwin.release_tag = b"v1.2.3-nightly.20261212.1"
+    assert darwin.invoke(declared, "update", "stable") == 0
+    assert darwin.commands[-1][1:] == ["update", "--yes", "--channel", "stable"]
 
 
 def test_linux_update_preserves_yes_and_inherited_stdin(

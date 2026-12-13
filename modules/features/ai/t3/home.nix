@@ -41,6 +41,9 @@ let
       lib.liberion.pythonScript pkgs {
         name = "t3ctl";
         script = ./cli.py;
+        runtimeEnv = lib.optionalAttrs (
+          config.liberion.cli.git.githubTokenFile != null
+        ) { T3_GH = lib.getExe config.programs.gh.package; };
         deps = [ (inputs.self + "/lib/merge_settings.py") ];
       }
     ))
