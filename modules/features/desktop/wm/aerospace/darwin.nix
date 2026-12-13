@@ -68,6 +68,9 @@ let
       (toWorkspace 2 "org.alacritty")
       (toWorkspace 2 "com.mitchellh.ghostty")
       (toWorkspace 2 "com.raphaelamorim.rio")
+      (toWorkspace 2 "so.stencil.tern")
+      (toWorkspace 2 "com.superlogical.rex")
+      (toWorkspace 2 "dev.herdr.app")
       (rule "true" [ "layout floating" ])
     ];
   };
