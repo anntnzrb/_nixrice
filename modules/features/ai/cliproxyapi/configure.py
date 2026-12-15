@@ -32,12 +32,20 @@ DISCOVERY_MARKER: Final[str] = "x-model-discovery"
 EXCLUDE_MARKER: Final[str] = "x-model-exclude"
 DISCOVERY_TIMEOUT_SECONDS: Final[float] = 10.0
 
+
+class Thinking(TypedDict):
+    """Reasoning effort levels the upstream accepts for one model."""
+
+    levels: list[str]
+
+
 ModelEntry = TypedDict(
     "ModelEntry",
     {
         "name": str,
         "display-name": NotRequired[str],
         "max-context-length": NotRequired[int],
+        "thinking": NotRequired[Thinking],
     },
 )
 type ModelFetcher = Callable[[str, str], list[ModelEntry] | None]
@@ -225,8 +233,56 @@ def credential_config(cred: Credential) -> dict[str, object]:
     return res
 
 
+def positive_int(value: object) -> int | None:
+    """Narrow a JSON value to a positive integer.
+
+    Returns:
+        The value, or None when it is not a positive integer.
+    """
+    if isinstance(value, int) and not isinstance(value, bool) and value > 0:
+        return value
+    return None
+
+
+def context_length(item: dict[str, object]) -> int | None:
+    """Read a model's context window: OpenRouter-style top level, else `limit`.
+
+    Returns:
+        The context window, or None when the upstream does not publish one.
+    """
+    limit = item.get("limit")
+    nested = limit.get("context") if is_obj_dict(limit) else None
+    return positive_int(item.get("context_length")) or positive_int(nested)
+
+
+def string_levels(value: object) -> list[str] | None:
+    """Narrow a JSON value to a non-empty list of non-empty strings.
+
+    Returns:
+        The levels, or None when `value` is anything else.
+    """
+    if not is_obj_list(value) or not value:
+        return None
+    levels = [level for level in value if isinstance(level, str) and level]
+    return levels if len(levels) == len(value) else None
+
+
+def effort_levels(item: dict[str, object]) -> list[str] | None:
+    """Read the effort levels a model accepts from `capabilities.reasoning.effort`.
+
+    Returns:
+        The levels, or None when the upstream does not publish them.
+    """
+    capabilities = item.get("capabilities")
+    reasoning = capabilities.get("reasoning") if is_obj_dict(capabilities) else None
+    return string_levels(reasoning.get("effort") if is_obj_dict(reasoning) else None)
+
+
 def parse_model_listing(payload: object) -> list[ModelEntry] | None:
     """Project an OpenAI-style `/models` response into CLIProxyAPI model entries.
+
+    Only limits and effort levels the upstream publishes are kept; CLIProxyAPI
+    substitutes placeholders for the rest, which clients must not take as data.
 
     Returns:
         The models, or None when the payload is not a model listing.
@@ -247,13 +303,12 @@ def parse_model_listing(payload: object) -> list[ModelEntry] | None:
         display_name = item.get("name")
         if isinstance(display_name, str) and display_name:
             entry["display-name"] = display_name
-        context_length = item.get("context_length")
-        if (
-            isinstance(context_length, int)
-            and not isinstance(context_length, bool)
-            and context_length > 0
-        ):
-            entry["max-context-length"] = context_length
+        context = context_length(item)
+        if context is not None:
+            entry["max-context-length"] = context
+        levels = effort_levels(item)
+        if levels is not None:
+            entry["thinking"] = {"levels": levels}
         models.append(entry)
     return models
 
@@ -327,9 +382,15 @@ def parse_model_cache(content: str) -> ModelCache:
             display_name = item.get("display-name")
             if isinstance(display_name, str):
                 entry["display-name"] = display_name
-            context_length = item.get("max-context-length")
-            if isinstance(context_length, int) and not isinstance(context_length, bool):
-                entry["max-context-length"] = context_length
+            context = positive_int(item.get("max-context-length"))
+            if context is not None:
+                entry["max-context-length"] = context
+            thinking = item.get("thinking")
+            levels = string_levels(
+                thinking.get("levels") if is_obj_dict(thinking) else None
+            )
+            if levels is not None:
+                entry["thinking"] = {"levels": levels}
             models.append(entry)
         cache[profile_name] = models
     return cache

@@ -178,6 +178,22 @@ class ModelListing(http.server.BaseHTTPRequestHandler):
         body = json.dumps({
             "data": [
                 {"id": "gpt-x", "name": "GPT X", "context_length": 400000},
+                {
+                    "id": "zen-y",
+                    "limit": {"context": 1000000, "output": 128000},
+                    "capabilities": {
+                        "reasoning": {"supported": True, "effort": ["low", "max"]}
+                    },
+                },
+                {
+                    "id": "silent",
+                    "limit": {"context": 0},
+                    "capabilities": {"reasoning": {"supported": True}},
+                },
+                {
+                    "id": "malformed",
+                    "capabilities": {"reasoning": {"effort": ["low", 3]}},
+                },
                 {"id": "hidden"},
             ]
         }).encode()
@@ -218,8 +234,17 @@ def test_discovery_lists_upstream_models_and_survives_an_outage(tmp_path: Path) 
         base_url = f"http://127.0.0.1:{server.server_address[1]}/v1"
         profile = run_configure(tmp_path, base_url)
 
+    # Only published limits and effort levels pass through: an absent field stays
+    # absent so CLIProxyAPI never advertises a guess as the model's own.
     expected = [
-        {"name": "gpt-x", "display-name": "GPT X", "max-context-length": 400000}
+        {"name": "gpt-x", "display-name": "GPT X", "max-context-length": 400000},
+        {
+            "name": "zen-y",
+            "max-context-length": 1000000,
+            "thinking": {"levels": ["low", "max"]},
+        },
+        {"name": "silent"},
+        {"name": "malformed"},
     ]
     assert profile["models"] == expected
     assert (
@@ -240,10 +265,20 @@ def test_regenerating_keeps_the_watched_config_inode(tmp_path: Path) -> None:
     _ = run_configure(tmp_path, "http://127.0.0.1:9/v1")
     out = tmp_path / "config.yaml"
     inode = out.stat().st_ino
-    _ = (tmp_path / "models.json").write_text(json.dumps({"zen": [{"name": "fresh"}]}))
+    _ = (tmp_path / "models.json").write_text(
+        json.dumps({
+            "zen": [
+                {"name": "fresh"},
+                {"name": "tuned", "thinking": {"levels": ["high"]}},
+                {"name": "stale", "max-context-length": 0, "thinking": {"levels": []}},
+            ]
+        })
+    )
 
     assert run_configure(tmp_path, "http://127.0.0.1:9/v1")["models"] == [
-        {"name": "fresh"}
+        {"name": "fresh"},
+        {"name": "tuned", "thinking": {"levels": ["high"]}},
+        {"name": "stale"},
     ]
     assert out.stat().st_ino == inode
     assert out.stat().st_mode & 0o777 == 0o600
