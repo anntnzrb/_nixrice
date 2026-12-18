@@ -45,8 +45,5 @@ in
     liberion.cli.ssh.identityFile = generators.user-ssh.files.id_ed25519.path;
     liberion.cli.git.githubTokenFile = generators.github-token.files.token.path;
     home.sessionVariables.SOPS_AGE_KEY_FILE = ageKeyFile;
-    systemd.user.sessionVariables = lib.mkIf pkgs.stdenv.hostPlatform.isLinux {
-      SOPS_AGE_KEY_FILE = ageKeyFile;
-    };
   };
 }
