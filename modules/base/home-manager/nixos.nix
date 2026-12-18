@@ -16,4 +16,8 @@
         "/share/applications"
         "/share/xdg-desktop-portal"
       ];
+
+  users.users = lib.mapAttrs (name: _: {
+    home = lib.mkDefault "/home/${name}";
+  }) config.home-manager.users;
 }
