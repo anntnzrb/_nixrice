@@ -37,11 +37,11 @@ nixpkgs either way.
    On 2026-12-22 this moved nixpkgs to 2026-12-20 and stayed on 26.05; solna,
    oulu, zadar, accra, beirut and the Linux dev shell all evaluated. Repeat it
    for the last 26.05 channel update, then `just check` and deploy.
-2. **Do not merge Dependabot PR #408.** It moves home-manager alone to
-   `release-26.11`, in both `flake.nix` and `flake.lock`, leaves clan-core and
-   nixpkgs on 26.05, and fails CI. PR #400 made the same change and had its lock
-   reverted (`006659ad`). While it is grouped with the other inputs, it also
-   blocks their updates.
+2. **Keep home-manager on `release-26.05` in Dependabot PRs.** Dependabot moves
+   it alone to `release-26.11`, in both `flake.nix` and `flake.lock`, while
+   clan-core and nixpkgs stay on 26.05, which fails evaluation. PR #400 had its
+   lock reverted for this (`006659ad`); PR #408 was corrected to 26.05 before
+   merging so the other inputs could update.
 
 ## How rice's version pins work
 
