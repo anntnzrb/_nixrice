@@ -15,6 +15,9 @@ updates:
       - rex
     schedule:
       interval: weekly
+    ignore:
+      - dependency-name: home-manager
+        versions: [">= 26.11"]
     groups:
       flake-inputs:
         patterns: ["*"]

@@ -12,6 +12,7 @@ in
   inherit (final.unstable)
     aerospace
     bun
+    cloud-hypervisor
     lazygit
     vscode
     yashiki
