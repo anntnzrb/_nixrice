@@ -533,8 +533,8 @@ Deploys are supervised: the owner agrees, agents may execute.
   once the required checks pass, so updates land already built and cached.
   Dependabot's proxy only reaches hosts declared under `registries`; a flake
   input on a non-GitHub host needs a `type: git` registry entry there.
-  `auto-merge.yml` runs on `pull_request_target` and never checks out PR code
-  (write token + untrusted content)
+  `auto-merge.yml` runs on `pull_request` (GitHub blocks `pull_request_target`
+  in public repositories by default) and never checks out PR code. The
   `home-manager` entry under `ignore` keeps Dependabot on the release that
   clan-core pins; raise it with every NixOS release migration
 - `flake-checker` runs without `--check-outdated`: nixpkgs freshness belongs to
