@@ -51,5 +51,8 @@
 
   clan.core.settings.state-version.enable = true;
 
-  programs.nix-ld.enable = true;
+  programs.nix-ld = {
+    enable = true;
+    libraries = [ pkgs.wayland ];
+  };
 }
