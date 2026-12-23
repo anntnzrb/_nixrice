@@ -535,6 +535,8 @@ Deploys are supervised: the owner agrees, agents may execute.
   input on a non-GitHub host needs a `type: git` registry entry there.
   `auto-merge.yml` runs on `pull_request_target` and never checks out PR code
   (write token + untrusted content)
+  `home-manager` entry under `ignore` keeps Dependabot on the release that
+  clan-core pins; raise it with every NixOS release migration
 - `flake-checker` runs without `--check-outdated`: nixpkgs freshness belongs to
   Dependabot, not unrelated PRs
 - `scripts/ci/ci.py` is one Python CLI (`ci.py <subcommand>`) that `justfile`

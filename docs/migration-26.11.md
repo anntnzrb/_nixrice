@@ -37,10 +37,11 @@ nixpkgs either way.
    On 2026-12-23 this moved nixpkgs from 2026-11-16 to 2026-12-21 and stayed on
    26.05; solna, oulu, zadar, accra, beirut and both dev shells evaluated.
    Repeat it for the last 26.05 channel update, then `just check` and deploy.
+2. **Keep home-manager on `release-26.05` in Dependabot PRs.** Dependabot moved
    it alone to `release-26.11`, in both `flake.nix` and `flake.lock`, while
-   clan-core and nixpkgs stay on 26.05, which fails evaluation. PR #400 had its
-   lock reverted for this (`006659ad`); PR #408 was corrected to 26.05 before
-   merging so the other inputs could update.
+   clan-core and nixpkgs stayed on 26.05, which fails evaluation (PRs #400 and
+   #408). The `ignore` entry in `.github/dependabot.yml` now blocks 26.11 and
+   later; commits on `release-26.05` still update.
 
 ## How rice's version pins work
 
@@ -164,6 +165,7 @@ When clan 26.11 exists:
    - clan-core: `ref=26.05` → `ref=26.11`
    - home-manager: `release-26.05` → `release-26.11`
    - nixvim, inside `neovim-annt`: `nixos-26.05` → `nixos-26.11`
+   - in `.github/dependabot.yml`, raise the home-manager `ignore` to `>= 27.05`
    - remove any bridge overrides and the `clan-tools` input
    - in `overlays/default.nix`, drop `cloud-hypervisor` if 26.11 no longer marks
      it insecure (26.05 does, which broke munich's evaluation)
