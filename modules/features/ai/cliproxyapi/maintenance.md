@@ -1,6 +1,6 @@
 # CLIProxyAPI maintenance
 
-Maintainer procedure. Run it when the hourly job installs a new major or minor CLIProxyAPI version, when T3 Code or Claude Code changes how it identifies itself, when a model does worse through the proxy than natively, or when prompt cache hits drop.
+Maintainer procedure. Run it when the hourly job installs a new major or minor CLIProxyAPI version, when T3 Code, OpenCode or Claude Code changes how it identifies itself, when a model does worse through the proxy than natively, or when prompt cache hits drop.
 
 Facts below were observed with CLIProxyAPI 8.1.37, Claude Code 2.1.358, Codex 0.180.0 and T3 Code 0.1.17. Reverify each one on the new version, then update this line; never carry a fact forward.
 
@@ -13,7 +13,7 @@ Facts below were observed with CLIProxyAPI 8.1.37, Claude Code 2.1.358, Codex 0.
 
 Use the release binary on loopback with placeholder keys and a local HTTP recorder as the `base-url` of one `claude-api-key` and one `codex-api-key` entry. Never use real accounts for this.
 
-1. Run `claude -p` with `CLAUDE_CODE_ENTRYPOINT=t3-code` and an empty `CLAUDE_CONFIG_DIR`, first straight to the recorder, then through the proxy.
+1. For each entry of `native-entrypoints`, run `claude -p` with `CLAUDE_CODE_ENTRYPOINT=<entry>` and an empty `CLAUDE_CONFIG_DIR`, first straight to the recorder, then through the proxy.
 2. Do the same with `codex exec` and an empty `CODEX_HOME`.
 3. Compare the recorded JSON bodies. Only per-run identifiers may differ. A changed `system`, `messages`, `tools`, `thinking`, `output_config` or `reasoning` field is a regression.
 
