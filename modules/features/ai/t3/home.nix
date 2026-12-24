@@ -8,6 +8,7 @@
 }:
 let
   inherit (pkgs.stdenv.hostPlatform) isDarwin isLinux;
+  cfg = config.liberion.ai.t3;
 
   json = pkgs.formats.json { };
   npx = lib.getExe' pkgs.nodejs "npx";
@@ -17,7 +18,7 @@ let
   settings = pkgs.linkFarm "t3-settings" [
     {
       name = "settings.json";
-      path = json.generate "t3-settings.json" config.liberion.ai.t3.settings;
+      path = json.generate "t3-settings.json" cfg.settings;
     }
     {
       name = "client-settings.json";
@@ -55,10 +56,12 @@ let
     "${settings}/settings.json"
     "--gateway"
     gateway
-    "--management-key"
-    osConfig.clan.core.vars.generators.cliproxyapi-management.files.key.path
     "--npx"
     npx
+  ]
+  ++ lib.optionals (cfg.managementKeyFile != null) [
+    "--management-key"
+    cfg.managementKeyFile
   ];
   telemetry.T3CODE_TELEMETRY_ENABLED = "false";
 in
@@ -82,7 +85,10 @@ in
     })
   ];
 
-  options.liberion.ai.t3.settings = lib.liberion.module.mkOpt' json.type { };
+  options.liberion.ai.t3 = {
+    managementKeyFile = lib.liberion.module.mkOpt' (lib.types.nullOr lib.types.str) null;
+    settings = lib.liberion.module.mkOpt' json.type { };
+  };
 
   config = {
     liberion.ai.t3.settings = import ./settings.nix;

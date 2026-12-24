@@ -36,7 +36,7 @@ class Context:
     channel: str
     settings: Path
     gateway: str
-    management_key: Path
+    management_key: Path | None
     npx: str
 
     @property
@@ -65,7 +65,7 @@ class Args(argparse.Namespace):
     channel: str = ""
     settings: Path = Path()
     gateway: str = ""
-    management_key: Path = Path()
+    management_key: Path | None = None
     npx: str = ""
 
 
@@ -198,7 +198,8 @@ def apply_settings(ctx: Context) -> None:
     """
     server = ctx.userdata / "settings.json"
     _ = merge_settings.apply(ctx.settings, server)
-    declare_quota_source(server, ctx.gateway, ctx.management_key)
+    if ctx.management_key is not None:
+        declare_quota_source(server, ctx.gateway, ctx.management_key)
     refresh_claude_models(server, ctx.gateway)
     _ = merge_settings.apply(
         ctx.settings.with_name("client-settings.json"),
@@ -409,7 +410,7 @@ def main(argv: list[str] | None = None) -> int:
     _ = parser.add_argument("--channel", required=True, choices=("stable", "nightly"))
     _ = parser.add_argument("--settings", required=True, type=Path)
     _ = parser.add_argument("--gateway", required=True)
-    _ = parser.add_argument("--management-key", required=True, type=Path)
+    _ = parser.add_argument("--management-key", type=Path)
     _ = parser.add_argument("--npx", required=True)
     args = parser.parse_args(argv, namespace=Args())
     ctx = Context(

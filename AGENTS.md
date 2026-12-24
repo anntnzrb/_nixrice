@@ -420,8 +420,9 @@ them there. Gates that edit files, such as `just fmt`, run locally.
 - CI runs `just probes`, split across runners, on every push and PR. Run it
   before pushing only to debug a probe failure or after changing
   `scripts/ci/probes.nix`, module discovery or `tests/probe-errors.txt`
-- After pushing to `dev`, wait for the `ci.yml` run of that commit and fix a
-  failure with a follow-up commit. The task is not done while it is red
+- Changes reach `dev` through a PR that merges once the required checks pass. A
+  direct push bypasses the ruleset and can leave `dev` red. The task is not done
+  until the PR is merged and the `ci.yml` run on `dev` is green
 - A gate that cannot run (no Linux builder, builder offline) is a failed gate:
   say so, never push on the part that passed
 - A script's tests change in the same commit as its environment variables,
