@@ -11,9 +11,11 @@ from __future__ import annotations
 
 import json
 import os
+import plistlib
 import subprocess
 import sys
 import tempfile
+import time
 from dataclasses import dataclass
 from dataclasses import field as dataclass_field
 from pathlib import Path
@@ -37,6 +39,8 @@ class Run:
     as_user: str
     activate_settings: str
     plist_buddy: str
+    lsregister: str
+    applications: Path
     work: Path
     carried: list[Entry] = dataclass_field(default_factory=list)
     restart: list[str] = dataclass_field(default_factory=list)
@@ -114,17 +118,77 @@ def remove_file(run_: Run, entry: Entry) -> None:
         run_.carried.append(entry)
 
 
+def unregistered(result: subprocess.CompletedProcess[str]) -> bool:
+    """Tell whether tccutil failed because no installed app has the bundle id.
+
+    Returns:
+        True for the Launch Services "not found" status.
+    """
+    return result.returncode != 0 and "-10814" in result.stdout + result.stderr
+
+
+def write_placeholder(directory: Path, bundle_id: str) -> Path:
+    """Write a minimal app bundle that carries a bundle id.
+
+    Returns:
+        The bundle path.
+    """
+    directory.chmod(0o755)
+    app = directory / "Placeholder.app"
+    executable = app / "Contents" / "MacOS" / "placeholder"
+    executable.parent.mkdir(parents=True)
+    _ = executable.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    executable.chmod(0o755)
+    _ = (app / "Contents" / "Info.plist").write_bytes(
+        plistlib.dumps({
+            "CFBundleIdentifier": bundle_id,
+            "CFBundleExecutable": "placeholder",
+            "CFBundleName": "placeholder",
+            "CFBundlePackageType": "APPL",
+            "CFBundleVersion": "1",
+        })
+    )
+    return app
+
+
+def reset_uninstalled(
+    run_: Run, service: str, bundle_id: str
+) -> subprocess.CompletedProcess[str]:
+    """Reset a grant while a placeholder app holds the uninstalled bundle id.
+
+    Returns:
+        The last tccutil result.
+    """
+    run_.applications.mkdir(exist_ok=True)
+    reset = [run_.as_user, "tccutil", "reset", service, bundle_id]
+    with tempfile.TemporaryDirectory(
+        prefix=".reconcile-", dir=run_.applications
+    ) as directory:
+        app = str(write_placeholder(Path(directory), bundle_id))
+        _ = call([run_.as_user, run_.lsregister, "-f", app])
+        result = call(reset)
+        for _attempt in range(3):
+            if not unregistered(result):
+                break
+            time.sleep(0.5)
+            result = call(reset)
+        _ = call([run_.as_user, run_.lsregister, "-u", app])
+    return result
+
+
 def remove_privacy(run_: Run, entry: Entry) -> None:
-    """Revoke a TCC grant; inert grants drop, failures stay for retry."""
+    """Revoke a TCC grant; failures stay for retry unless no app can hold it."""
     service = text_field(entry, "service")
     bundle_id = text_field(entry, "bundleId")
     result = call([run_.as_user, "tccutil", "reset", service, bundle_id])
+    if unregistered(result):
+        # tccutil only resolves registered apps, but the grant outlives the app.
+        result = reset_uninstalled(run_, service, bundle_id)
     if result.returncode == 0:
         say(f"revoked {service} for {bundle_id}")
         return
-    if "-10814" in result.stdout + result.stderr:
-        # Launch Services no longer knows -10814 bundle ids, so those grants are inert.
-        say(f"dropped inert {service} grant for {bundle_id}")
+    if unregistered(result):
+        say(f"macOS cannot find {bundle_id}, leaving its {service} grant behind")
         return
     say(f"could not revoke {service} for {bundle_id}")
     run_.carried.append(entry)
@@ -268,13 +332,21 @@ def main(argv: list[str] | None = None) -> int:
     args = sys.argv[1:] if argv is None else argv
     state = Path(args[0])
     manifest = Path(args[1])
-    user, as_user, activate_settings, plist_buddy = args[2:6]
+    user, as_user, activate_settings, plist_buddy, lsregister, applications = args[2:8]
 
     manifest_entries = cast(
         "list[Entry]", json.loads(manifest.read_text(encoding="utf-8"))
     )
     with tempfile.TemporaryDirectory() as work:
-        run_ = Run(user, as_user, activate_settings, plist_buddy, Path(work))
+        run_ = Run(
+            user,
+            as_user,
+            activate_settings,
+            plist_buddy,
+            lsregister,
+            Path(applications),
+            Path(work),
+        )
         if state.exists():
             entries = cast("list[Entry]", json.loads(state.read_text(encoding="utf-8")))
             ids = {text_field(entry, "id") for entry in manifest_entries}

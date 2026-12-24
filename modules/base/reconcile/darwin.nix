@@ -170,6 +170,8 @@ let
     |> builtins.toJSON
   );
 
+  lsregister = "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister";
+
   reconcile = lib.liberion.pythonScript pkgs {
     name = "liberion-reconcile";
     script = ./reconcile.py;
@@ -281,6 +283,7 @@ in
       echo >&2 "reconciling owned state..."
       ${lib.getExe reconcile} /var/lib/liberion/owned.json ${manifest} ${lib.escapeShellArg user} \
         ${reconcileAsUser} ${reconcileActivateSettings} /usr/libexec/PlistBuddy \
+        ${lsregister} ${lib.escapeShellArg "${home}/Applications"} \
         || echo >&2 "reconcile: failed, keeping the previous record to retry on the next switch"
     '';
 
