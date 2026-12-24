@@ -116,7 +116,6 @@ openai-compatibility:
     native = entries(data, "codex-api-key")
     compat = entries(data, "openai-compatibility")
 
-    # Native expansion creates 2 items
     assert len(native) == 2
     assert native[0]["api-key"] == "key1"
     assert native[0]["weight"] == 5
@@ -124,7 +123,6 @@ openai-compatibility:
     assert native[1]["api-key"] == "key2"
     assert "x-credential-pool" not in native[0]
 
-    # OpenAI-compatibility expansion adds api-key-entries
     assert len(compat) == 1
     assert compat[0]["name"] == "custom-mimo"
     assert compat[0]["api-key-entries"] == [{"api-key": "mimo-key1"}]

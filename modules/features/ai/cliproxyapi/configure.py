@@ -113,7 +113,6 @@ def json_loads(content: str | bytes) -> object:
     Returns:
         The decoded JSON value.
     """
-    # json.loads is typed Any; the result is only ever narrowed as object.
     return cast("object", json.loads(content))
 
 
@@ -331,7 +330,7 @@ def get_json(request: urllib.request.Request) -> object:
 
 
 def fetch_models(base_url: str, api_key: str) -> list[ModelEntry] | None:
-    """Return the upstream's current models, or None when it cannot be listed.
+    """Fetch the upstream's current models.
 
     Returns:
         The models, or None when the upstream cannot be listed.
@@ -586,7 +585,6 @@ def yaml_load(content: str) -> object:
     Returns:
         The decoded YAML value.
     """
-    # yaml.safe_load is typed Any; the result is only ever narrowed as object.
     return cast("object", yaml.safe_load(content))
 
 
@@ -633,7 +631,6 @@ def merge_config(
             model_cache,
         )
 
-    # Validate that no defined pool was left unused
     unused = set(pools.keys()) - referenced_pools
     if unused:
         unused_str = ", ".join(sorted(unused))

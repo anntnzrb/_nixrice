@@ -1,10 +1,4 @@
-"""Install, update, configure, refresh, and prune the T3 Code user service.
-
-T3 installs runtimes; Darwin uses a stable launcher supervised by Nix. This
-script decides when it is safe to update, applies the declared settings, and
-keeps Claude's model list in step with the model gateway. It removes superseded
-runtimes while preserving runtimes still in use and one rollback runtime.
-"""
+"""Install, update, configure, refresh, and prune the T3 Code user service."""
 
 from __future__ import annotations
 

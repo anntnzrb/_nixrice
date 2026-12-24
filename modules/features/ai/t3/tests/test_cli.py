@@ -54,7 +54,6 @@ def gateway(serve: Callable[[bytes, int], str]) -> str:
 
 
 def install_runtime(home: Path, log: Path) -> None:
-    # A runtime whose `t3` records its arguments in `log`.
     version_dir = home / "runtime" / "versions" / VERSION
     version_dir.mkdir(parents=True)
     _ = (version_dir / ".install-complete").write_text(VERSION, encoding="utf-8")
@@ -67,7 +66,6 @@ def install_runtime(home: Path, log: Path) -> None:
 def make_home(
     root: Path, *, busy_status: str | None, providers: Json = ENABLED_CLAUDE
 ) -> Path:
-    # A T3 home with an installed runtime and a settings file.
     home = root / ".t3"
     install_runtime(home, root / "t3.log")
     userdata = home / "userdata"
@@ -96,7 +94,6 @@ def make_home(
 
 
 def fake_npx(root: Path, body: str) -> Path:
-    # A directory holding an `npx` that logs its arguments, then runs `body`.
     bin_dir = root / "bin"
     bin_dir.mkdir()
     _ = shell_script(bin_dir / "npx", f'echo "$@" >> {root / "npx.log"}\n{body}')

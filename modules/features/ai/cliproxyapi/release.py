@@ -95,9 +95,6 @@ class TargetPlatform:
 def normalize_platform(value: str | None) -> TargetPlatform:
     """Resolve an explicit ``os-arch`` string, or the host when none is given.
 
-    Args:
-        value: Requested platform such as ``linux-amd64``, or ``None``/blank.
-
     Returns:
         The matching target platform.
 
@@ -130,9 +127,6 @@ def normalize_platform(value: str | None) -> TargetPlatform:
 
 def validate_version_string(version: str) -> str:
     """Strip a leading ``v`` and reject anything that is not a safe path component.
-
-    Args:
-        version: Release tag or bare version.
 
     Returns:
         The cleaned version string.
@@ -177,9 +171,6 @@ class NoRedirectHandler(urllib.request.HTTPRedirectHandler):
 def build_request(url: str) -> urllib.request.Request:
     """Build a GET request carrying the project user agent.
 
-    Args:
-        url: Absolute URL under the GitHub base.
-
     Returns:
         The prepared request.
     """
@@ -190,10 +181,6 @@ def build_request(url: str) -> urllib.request.Request:
 
 def open_url(url: str, timeout_sec: float) -> HTTPResponse:
     """Open ``url`` and return the response object.
-
-    Args:
-        url: Absolute URL under the GitHub base.
-        timeout_sec: Socket timeout in seconds.
 
     Returns:
         The open HTTP response.
@@ -208,10 +195,6 @@ def open_url(url: str, timeout_sec: float) -> HTTPResponse:
 
 def resolve_latest_version(repository: str, timeout_sec: float) -> str:
     """Find the latest release version from the ``/releases/latest`` redirect.
-
-    Args:
-        repository: ``owner/name`` GitHub repository.
-        timeout_sec: Socket timeout in seconds.
 
     Returns:
         The validated version of the latest release.
@@ -251,11 +234,6 @@ def resolve_latest_version(repository: str, timeout_sec: float) -> str:
 def download_file(url: str, dest_path: Path, timeout_sec: float) -> None:
     """Download ``url`` into ``dest_path``.
 
-    Args:
-        url: Absolute URL under the GitHub base.
-        dest_path: File to write.
-        timeout_sec: Socket timeout in seconds.
-
     Raises:
         ReleaseError: If the request or the write fails.
     """
@@ -272,10 +250,6 @@ def download_file(url: str, dest_path: Path, timeout_sec: float) -> None:
 
 def fetch_checksums(url: str, timeout_sec: float) -> dict[str, str]:
     """Download and parse a ``sha256sum``-style checksums file.
-
-    Args:
-        url: Absolute URL of the checksums file.
-        timeout_sec: Socket timeout in seconds.
 
     Returns:
         Mapping of file name to lowercase SHA-256 hex digest.
@@ -309,10 +283,6 @@ def fetch_checksums(url: str, timeout_sec: float) -> dict[str, str]:
 def verify_file_sha256(path: Path, expected_sha256: str) -> None:
     """Check that ``path`` hashes to ``expected_sha256``.
 
-    Args:
-        path: File to hash.
-        expected_sha256: Expected SHA-256 hex digest.
-
     Raises:
         ReleaseError: If the digests differ.
     """
@@ -331,11 +301,6 @@ def verify_file_sha256(path: Path, expected_sha256: str) -> None:
 
 def extract_member(archive_path: Path, dest_dir: Path, binary_name: str) -> None:
     """Extract one regular-file member from a tar archive.
-
-    Args:
-        archive_path: Tar archive to read.
-        dest_dir: Directory to extract into.
-        binary_name: Archive member to extract.
 
     Raises:
         ReleaseError: If the member is missing or not a regular file.
@@ -357,11 +322,6 @@ def extract_member(archive_path: Path, dest_dir: Path, binary_name: str) -> None
 def extract_single_binary(archive_path: Path, dest_dir: Path, binary_name: str) -> Path:
     """Extract exactly ``binary_name`` from a tar archive and make it executable.
 
-    Args:
-        archive_path: Tar archive to read.
-        dest_dir: Directory to extract into.
-        binary_name: Archive member to extract.
-
     Returns:
         Path of the extracted executable.
 
@@ -382,9 +342,6 @@ def extract_single_binary(archive_path: Path, dest_dir: Path, binary_name: str) 
 def read_receipt(receipt_path: Path) -> dict[str, str] | None:
     """Read an install receipt.
 
-    Args:
-        receipt_path: Receipt file.
-
     Returns:
         The receipt as strings, or ``None`` if absent, unreadable, or not an object.
     """
@@ -402,20 +359,12 @@ def read_receipt(receipt_path: Path) -> dict[str, str] | None:
 
 
 def write_receipt(receipt_path: Path, payload: dict[str, str]) -> None:
-    """Write an install receipt as indented JSON.
-
-    Args:
-        receipt_path: Receipt file to write.
-        payload: Receipt fields.
-    """
+    """Write an install receipt as indented JSON."""
     _ = receipt_path.write_text(f"{json.dumps(payload, indent=2)}\n", encoding="utf-8")
 
 
 def get_current_info(state_dir: Path) -> tuple[str | None, Path | None]:
     """Describe the release the ``current`` link points to.
-
-    Args:
-        state_dir: State directory root.
 
     Returns:
         The installed version and its directory, or ``(None, None)``.
@@ -436,12 +385,7 @@ def get_current_info(state_dir: Path) -> tuple[str | None, Path | None]:
 
 
 def update_current_symlink(state_dir: Path, target_dir: Path) -> None:
-    """Atomically point ``current`` at ``target_dir`` with a relative link.
-
-    Args:
-        state_dir: State directory root containing ``current``.
-        target_dir: Release directory below ``state_dir``.
-    """
+    """Atomically point ``current`` at ``target_dir`` with a relative link."""
     current_link = state_dir / CURRENT_LINK_NAME
     temp_link = state_dir / f".current.{os.getpid()}.tmp"
     if temp_link.is_symlink() or temp_link.exists():
@@ -453,10 +397,6 @@ def update_current_symlink(state_dir: Path, target_dir: Path) -> None:
 
 def restart_systemd_unit(unit_name: str, *, user: bool = False) -> None:
     """Restart a systemd unit.
-
-    Args:
-        unit_name: Unit to restart.
-        user: Target the user manager instead of the system manager.
 
     Raises:
         ReleaseError: If ``systemctl`` cannot run or fails.
@@ -494,12 +434,6 @@ def reuse_cached_release(
     state_dir: Path, version_install_dir: Path, version: str, prev_version: str | None
 ) -> InstallResult:
     """Reuse an already installed release, repointing ``current`` if needed.
-
-    Args:
-        state_dir: State directory root.
-        version_install_dir: Existing directory of the requested release.
-        version: Requested version.
-        prev_version: Version ``current`` pointed to before.
 
     Returns:
         The install result for the cached release.
@@ -542,14 +476,7 @@ def reuse_cached_release(
 def fetch_verified_archive(
     url: str, archive_path: Path, expected_sha256: str, timeout_sec: float
 ) -> None:
-    """Download an archive and verify its checksum.
-
-    Args:
-        url: Absolute URL of the archive.
-        archive_path: File to write.
-        expected_sha256: Expected SHA-256 hex digest.
-        timeout_sec: Socket timeout in seconds.
-    """
+    """Download an archive and verify its checksum."""
     download_file(url, archive_path, timeout_sec)
     verify_file_sha256(archive_path, expected_sha256)
 
@@ -561,12 +488,6 @@ def stage_release(
     timeout_sec: float,
 ) -> None:
     """Download, verify, and extract a release into ``version_install_dir``.
-
-    Args:
-        version_install_dir: Final directory of the release.
-        version: Version to install.
-        target_plat: Platform whose asset is installed.
-        timeout_sec: Socket timeout in seconds.
 
     Raises:
         ReleaseError: If the checksums lack the asset.
@@ -619,12 +540,6 @@ def install_release(
 ) -> InstallResult:
     """Install a release into ``state_dir`` and make it current.
 
-    Args:
-        state_dir: State directory root.
-        version_arg: Release tag or ``latest``.
-        target_plat: Platform whose asset is installed.
-        timeout_sec: Socket timeout in seconds.
-
     Returns:
         The install result.
     """
@@ -657,14 +572,8 @@ def install_release(
     )
 
 
-# --- CLI dispatch ---
-
-
 def handle_install_or_update(args: Args) -> int:
     """Run the ``install`` and ``update`` subcommands.
-
-    Args:
-        args: Parsed command line.
 
     Returns:
         The process exit code.
@@ -707,10 +616,6 @@ def handle_install_or_update(args: Args) -> int:
 def handle_run(args: Args, extra_args: Sequence[str]) -> int:
     """Replace this process with the installed binary.
 
-    Args:
-        args: Parsed command line.
-        extra_args: Arguments forwarded to the binary.
-
     Returns:
         The process exit code when the binary cannot be started.
     """
@@ -739,9 +644,6 @@ def handle_run(args: Args, extra_args: Sequence[str]) -> int:
 
 def handle_status(args: Args) -> int:
     """Run the ``status`` subcommand.
-
-    Args:
-        args: Parsed command line.
 
     Returns:
         The process exit code.
@@ -817,9 +719,6 @@ def build_parser() -> argparse.ArgumentParser:
 def run_subcommand(args_list: list[str]) -> int | None:
     """Handle the ``run`` subcommand, which forwards unknown arguments.
 
-    Args:
-        args_list: Command line arguments without the program name.
-
     Returns:
         The exit code, or ``None`` if the command is not ``run``.
     """
@@ -837,9 +736,6 @@ def run_subcommand(args_list: list[str]) -> int | None:
 def dispatch(parsed_args: Args) -> int:
     """Run the install, update, or status subcommand.
 
-    Args:
-        parsed_args: Parsed command line.
-
     Returns:
         The process exit code.
     """
@@ -850,9 +746,6 @@ def dispatch(parsed_args: Args) -> int:
 
 def main(argv: Sequence[str] | None = None) -> int:
     """Run the command line interface.
-
-    Args:
-        argv: Arguments without the program name; defaults to ``sys.argv``.
 
     Returns:
         The process exit code.

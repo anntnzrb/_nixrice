@@ -199,9 +199,7 @@ def test_execs_update_for_existing_checkout(tmp_path: Path) -> None:
 
 
 def test_refuses_when_destination_appears_during_clone(tmp_path: Path) -> None:
-    # Simulate: pre-create destination after clone would be racy; test the
-    # post-clone refusal by making clone slow is impractical, so instead verify
-    # a concurrent appearance via a git wrapper that creates it during clone.
+    # A git wrapper creates the destination while the clone runs.
     remote = make_repo(tmp_path)
     destination = tmp_path / "checkout"
     bin_dir = tmp_path / "bin"

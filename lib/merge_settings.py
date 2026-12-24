@@ -5,8 +5,7 @@ renames, so the files cannot be store symlinks. This deep-merges the declared
 settings into the live file: keys the declaration does not set, including ones
 written by the application, survive. When the file changes, an optional reload
 command runs so a running process adopts the file instead of overwriting it
-from memory on its next write. The functions are importable for callers whose
-apply flow needs more than the command line offers.
+from memory on its next write.
 """
 
 from __future__ import annotations

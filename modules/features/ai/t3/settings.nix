@@ -1,7 +1,5 @@
-# T3 server settings merged into ~/.t3/userdata/settings.json on every update
-# run. Keys not set here keep whatever a client chose. Check every new key
-# against packages/contracts/src/settings.ts upstream: T3 replaces an invalid
-# settings.json with its defaults.
+# Check every new key against packages/contracts/src/settings.ts upstream: T3
+# replaces an invalid settings.json with its defaults.
 let
   disabled = driver: {
     inherit driver;

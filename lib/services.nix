@@ -25,7 +25,6 @@ let
     "${config.home.homeDirectory}/.local/share/agents/sync-current/sync"
   ];
 
-  # systemd Environment values as a list of KEY=VALUE strings.
   systemdEnv = env: lib.mapAttrsToList (key: value: "${key}=${value}") env;
 
   # home-manager labels launchd agents with this prefix; colocated with the
