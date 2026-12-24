@@ -88,7 +88,8 @@ Never delete a module under `modules/`, and never propose deleting one: a
 module nothing imports is the archive, not dead code. Retire a module by
 disconnecting its imports; unimported modules add no packages or services to a
 machine. A refactor updates archived modules like any other, and only
-`just probes` and `just drvdiff` evaluate them, so run both when one changes.
+`just probes` and `just drvdiff` evaluate them, so run `just drvdiff` when one
+changes; CI runs the probes.
 This applies to `modules/` only: a file under `machines/` that nothing
 imports is dead and is deleted; git keeps the history.
 
@@ -416,8 +417,11 @@ them there. Gates that edit files, such as `just fmt`, run locally.
 - `just jobs list [--failed]` / `just jobs show <name>`: health of the launchd agents and daemons (Darwin) or user units (Linux) this repo installs on the current host, as JSON (`scripts/ci/jobs.py`): state, pid, runs, last exit, log path and size; `show` adds the last 40 log lines (journal on Linux). `--failed` means down after a nonzero exit, so a keepalive service that restarted is not listed. Start here for "is something broken on this machine"
 
 - Before handing off any change: `just report` (state the result), then `just check`
-- Before pushing a change to `modules/`, `lib/` or `scripts/ci/`, also
-  `just probes`: CI requires it and `just check` does not run it
+- CI runs `just probes`, split across runners, on every push and PR. Run it
+  before pushing only to debug a probe failure or after changing
+  `scripts/ci/probes.nix`, module discovery or `tests/probe-errors.txt`
+- After pushing to `dev`, wait for the `ci.yml` run of that commit and fix a
+  failure with a follow-up commit. The task is not done while it is red
 - A gate that cannot run (no Linux builder, builder offline) is a failed gate:
   say so, never push on the part that passed
 - A script's tests change in the same commit as its environment variables,
