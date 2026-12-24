@@ -14,8 +14,7 @@ in
   defaultAutoPull = true;
   defaultRuntimeMode = "full-access";
   continueThreadsAfterServerUpdate = true;
-  # A thread that hits a provider quota pauses instead of failing, then resumes
-  # when the quota resets.
+  threadGroupsEnabled = true;
   snoozeLimitedThreads = true;
   autoResumeLimitedThreads = true;
   pullRequestMergeMethod = "squash";
