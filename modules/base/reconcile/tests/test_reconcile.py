@@ -219,6 +219,9 @@ class Rig:
         self.as_user = self.bin / "as-user"
         self.activate_settings = self.bin / "activate-settings"
         self.plist_buddy = self.bin / "PlistBuddy"
+        self.lsregister = self.bin / "lsregister"
+        self.applications = root / "Applications"
+        self.registered = root / "registered"
         self.as_user_log = root / "as-user.log"
         self.refreshed = root / "refreshed"
         self.tcc_result = root / "tcc-result"
@@ -234,10 +237,17 @@ class Rig:
             f'printf "%s\\n" "$*" >>"{self.as_user_log}"\nexec "$@"',
         )
         _ = shell_script(self.activate_settings, f'touch "{self.refreshed}"')
-        _ = shell_script(
-            self.bin / "tccutil",
-            'r=$(cat "$TCC_RESULT"); printf "%s\\n" "$r" >&2; [ "$r" = success ]',
+        tccutil = (
+            f'[ ! -e "{self.registered}" ] || {{ cat "{self.registered}"; exit 0; }}\n'
+            'r=$(cat "$TCC_RESULT"); printf "%s\\n" "$r" >&2; [ "$r" = success ]'
         )
+        _ = shell_script(self.bin / "tccutil", tccutil)
+        lsregister = (
+            '[ -z "$LS_FAIL" ] || exit 0\n'
+            f'if [ "$1" = -f ]; then cp "$2/Contents/Info.plist" "{self.registered}"\n'
+            f'else rm -f "{self.registered}"; fi'
+        )
+        _ = shell_script(self.lsregister, lsregister)
         readline = f'printf "UserShell: %s\\n" "$(cat "{self.dscl_shell}")"'
         writeline = f'printf "%s\\n" "$5" >"{self.dscl_shell}"'
         dscl = (
@@ -298,6 +308,8 @@ class Rig:
             str(self.as_user),
             str(self.activate_settings),
             str(self.plist_buddy),
+            str(self.lsregister),
+            str(self.applications),
         ]
 
     def env(self) -> dict[str, str]:
@@ -310,6 +322,7 @@ class Rig:
         env["PATH"] = f"{self.bin}:{env.get('PATH', '')}"
         env["PYTHONPATH"] = str(Path(__file__).parents[4] / "lib")
         _ = env.setdefault("TCC_RESULT", str(self.tcc_result))
+        _ = env.setdefault("LS_FAIL", "")
         _ = env.setdefault("LA_RESULT", str(self.launchctl_result))
         _ = env.setdefault("LA_ARGS", str(self.launchctl_args))
         _ = env.setdefault("DSCL_FAIL_CREATE", "")
@@ -379,14 +392,29 @@ def rig(tmp_path: Path) -> Rig:
     return Rig(tmp_path)
 
 
-def test_privacy_inert_grant_drops_silently(rig: Rig) -> None:
+def test_privacy_of_an_uninstalled_app_is_revoked(rig: Rig) -> None:
     rig.write_state("state.json", [PRIVACY])
     _ = rig.tcc_result.write_text("Failed to reset: OSStatus -10814\n")
     result = rig.run("state.json")
     assert result.returncode == 0
     assert rig.state("state.json") == []
-    assert "dropped inert Accessibility grant" in result.stderr
+    assert "revoked Accessibility for com.example.Removed" in result.stderr
+    assert not rig.registered.exists()
+    assert list(rig.applications.iterdir()) == []
     assert not rig.refreshed.exists()
+
+
+def test_privacy_drops_a_bundle_id_macos_never_finds(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("LS_FAIL", "1")
+    rig.write_state("state.json", [PRIVACY])
+    _ = rig.tcc_result.write_text("Failed to reset: OSStatus -10814\n")
+    result = rig.run("state.json")
+    assert result.returncode == 0
+    assert rig.state("state.json") == []
+    assert "leaving its Accessibility grant behind" in result.stderr
+    assert list(rig.applications.iterdir()) == []
 
 
 def test_privacy_failure_is_carried(rig: Rig) -> None:
