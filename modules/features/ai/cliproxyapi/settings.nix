@@ -83,7 +83,10 @@ in
     session-affinity-rebind-on = "quota";
   };
 
-  claude-header-defaults.native-entrypoints = [ "t3-code" ];
+  claude-header-defaults.native-entrypoints = [
+    "opencode"
+    "t3-code"
+  ];
 
   codex = {
     disable-codex-cloaking = false;
