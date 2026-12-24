@@ -580,6 +580,12 @@ the version pinned in `flake.lock` first
   to run by hand, safety invariants). Never a restatement of the code, history,
   rejected options, measurements or to-dos. A rule tied to one line is a
   comment on that line instead; a module without such rules has no readme
+- Module `maintenance.md`: optional, for a module that relies on upstream
+  behaviour no check here covers. Read it before updating or debugging that
+  module against a new upstream version. It opens with the concrete trigger for
+  running it, states the versions its facts were observed on, and maps each fact
+  to the code that depends on it and to where to verify it upstream. Reverify
+  every fact on the new version, and prefer a test here over a fact there
 - This file holds no state. If an edit here would need updating when a machine,
   tag, import, version or count changes, point to the source file instead.
   No dates, PR numbers, timings or measurements either: they go in the PR
