@@ -7,8 +7,7 @@
   ...
 }:
 let
-  inherit (config.home) homeDirectory;
-  inherit (pkgs.stdenv.hostPlatform) isLinux;
+  inherit (pkgs.stdenv.hostPlatform) isDarwin isLinux;
 
   json = pkgs.formats.json { };
   npx = lib.getExe' pkgs.nodejs "npx";
@@ -80,29 +79,18 @@ in
       startup = 300;
       command = t3ctl ++ [ "sync" ] ++ flags;
     })
-    (lib.liberion.userService {
-      name = "t3-service";
-      description = "T3 Code service launcher";
-      command = [
-        stable
-        "__service-launcher"
-      ];
-      environment = telemetry // {
-        T3CODE_HOME = "${homeDirectory}/.t3";
-      };
-      darwinOnly = true;
-      autostart = false;
-      launchdKeepalive.PathState."${homeDirectory}/.t3/runtime/stable.enabled" = true;
-      launchdProcessType = "Interactive";
-      launchdExitTimeout = 90;
-    })
   ];
 
   options.liberion.ai.t3.settings = lib.liberion.module.mkOpt' json.type { };
 
   config = {
     liberion.ai.t3.settings = import ./settings.nix;
-    home.sessionVariables = telemetry;
+    home = {
+      sessionVariables = telemetry;
+      file.".t3/service.env" = lib.mkIf isDarwin {
+        text = lib.generators.toKeyValue { } telemetry;
+      };
+    };
     xdg.configFile."systemd/user/t3code.service.d/telemetry.conf" =
       lib.mkIf isLinux
         {
