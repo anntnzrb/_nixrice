@@ -100,6 +100,28 @@ def fake_npx(root: Path, body: str) -> Path:
     return bin_dir
 
 
+def t3ctl(
+    home: Path, arguments: list[str], bin_dir: Path | None = None
+) -> subprocess.CompletedProcess[str]:
+    path = os.environ["PATH"]
+    if bin_dir is not None:
+        path = f"{bin_dir}{os.pathsep}{path}"
+    npx = str(bin_dir / "npx") if bin_dir is not None else "/unused/npx"
+    return subprocess.run(  # noqa: S603 - argv built from fixed paths
+        [sys.executable, str(SCRIPT), *arguments, "--channel", "stable", "--npx", npx],
+        env={
+            **os.environ,
+            "HOME": str(home.parent),
+            "T3CODE_HOME": str(home),
+            "PATH": path,
+            "PYTHONPATH": str(Path(__file__).parents[5] / "lib"),
+        },
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
 def run(
     home: Path,
     gateway: str,
@@ -113,36 +135,8 @@ def run(
     key_file = settings.with_name("management-key")
     if not key_file.exists():
         _ = key_file.write_text("hub-key\n", encoding="utf-8")
-    path = os.environ["PATH"]
-    if bin_dir is not None:
-        path = f"{bin_dir}{os.pathsep}{path}"
-    return subprocess.run(  # noqa: S603 - argv built from fixed paths
-        [
-            sys.executable,
-            str(SCRIPT),
-            command,
-            "--channel",
-            "stable",
-            "--settings",
-            str(settings),
-            "--gateway",
-            gateway,
-            "--management-key",
-            str(key_file),
-            "--npx",
-            str(bin_dir / "npx") if bin_dir is not None else "/unused/npx",
-        ],
-        env={
-            **os.environ,
-            "HOME": str(home.parent),
-            "T3CODE_HOME": str(home),
-            "PATH": path,
-            "PYTHONPATH": str(Path(__file__).parents[5] / "lib"),
-        },
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+    arguments = [command, "--settings", str(settings), "--gateway", gateway]
+    return t3ctl(home, [*arguments, "--management-key", str(key_file)], bin_dir)
 
 
 @pytest.fixture
@@ -685,6 +679,18 @@ def test_sync_continues_without_a_readable_management_key(
     result = run(home, UNREACHABLE, "sync", declared)
     assert result.returncode == 0, result.stderr
     assert "cannot read the management key" in result.stdout
+    assert "usageLimitSources" not in obj(live_settings(home))
+
+
+def test_sync_skips_the_quota_source_without_a_management_key(
+    tmp_path: Path, declared: Path
+) -> None:
+    home = make_home(tmp_path, busy_status=None)
+    _ = declared.with_name("client-settings.json").write_text("{}", encoding="utf-8")
+    arguments = ["sync", "--settings", str(declared), "--gateway", UNREACHABLE]
+    result = t3ctl(home, arguments)
+    assert result.returncode == 0, result.stderr
+    assert "usage limits" not in result.stdout
     assert "usageLimitSources" not in obj(live_settings(home))
 
 
