@@ -133,6 +133,8 @@ def main(argv: list[str] | None = None) -> int:
             env["CPA_MODELS_CACHE"],
             "--secrets",
             env["CPA_SECRETS"],
+            "--management-key",
+            env["CPA_MANAGEMENT_KEY"],
         ],
     )
     if Path(runtime_config).parent.is_dir():

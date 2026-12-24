@@ -70,6 +70,9 @@ def run_cli(
     cache = tmp_path / "state" / "models.json"
     _ = settings_path.write_text(settings_text)
     _ = secrets_path.write_text(secrets_text)
+    key_path = tmp_path / "management-key"
+    if not key_path.exists():
+        _ = key_path.write_text("hub-key\n")
     if cache_text is not None:
         cache.parent.mkdir(parents=True, exist_ok=True)
         _ = cache.write_text(cache_text)
@@ -80,6 +83,8 @@ def run_cli(
         str(secrets_path),
         "--models-cache",
         str(cache),
+        "--management-key",
+        str(key_path),
     ]
     if with_out:
         args += ["--out", str(out)]
@@ -334,6 +339,26 @@ def test_model_cache_invalid_json(tmp_path: Path) -> None:
     assert result.stderr.startswith(f"{ERROR_PREFIX}failed to parse model cache: ")
 
 
+def test_management_key_joins_the_declared_remote_management(tmp_path: Path) -> None:
+    settings = json.dumps({"remote-management": {"allow-remote": True}})
+    result = run_cli(tmp_path, settings, pools_json({}))
+    assert result.code == 0, result.stderr
+    assert yaml_dict(result.out.read_text()) == {
+        "remote-management": {"allow-remote": True, "secret-key": "hub-key"}
+    }
+
+
+def test_empty_management_key_is_refused(tmp_path: Path) -> None:
+    _ = (tmp_path / "management-key").write_text("\n")
+    result = run_cli(tmp_path, "{}", pools_json({}))
+    assert_fails(result, "management key is empty")
+
+
+def test_invalid_remote_management_is_refused(tmp_path: Path) -> None:
+    result = run_cli(tmp_path, '{"remote-management": []}', pools_json({}))
+    assert_fails(result, "'remote-management' must be an object")
+
+
 def test_missing_arguments_exit_with_usage_error() -> None:
     done = run_raw(["--settings", "x"])
     assert done.returncode == 2
@@ -350,6 +375,8 @@ def test_unreadable_input_is_an_unexpected_error(tmp_path: Path) -> None:
         str(tmp_path / "missing.json"),
         "--models-cache",
         str(tmp_path / "models.json"),
+        "--management-key",
+        str(tmp_path / "missing-key"),
     ])
     assert done.returncode == 1
     assert done.stderr.startswith(
@@ -380,7 +407,12 @@ def test_renders_pools_and_passes_plain_profiles_through(tmp_path: Path) -> None
     assert not result.stderr
     assert not result.stdout
     config = yaml_dict(result.out.read_text())
-    assert list(config) == ["port", "codex-api-key", "openai-compatibility"]
+    assert list(config) == [
+        "port",
+        "codex-api-key",
+        "openai-compatibility",
+        "remote-management",
+    ]
     assert config["codex-api-key"] == [
         {
             "api-key": "k1",

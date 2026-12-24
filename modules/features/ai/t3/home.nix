@@ -55,10 +55,11 @@ let
     "${settings}/settings.json"
     "--gateway"
     gateway
+    "--management-key"
+    osConfig.clan.core.vars.generators.cliproxyapi-management.files.key.path
     "--npx"
     npx
   ];
-  stable = "${homeDirectory}/.t3/runtime/stable/t3";
   telemetry.T3CODE_TELEMETRY_ENABLED = "false";
 in
 {

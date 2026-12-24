@@ -44,7 +44,6 @@ in
 
   remote-management = {
     allow-remote = true;
-    secret-key = "tailnet";
     disable-control-panel = false;
     disable-auto-update-panel = true;
   };

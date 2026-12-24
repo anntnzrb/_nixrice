@@ -278,6 +278,8 @@ def updater(github: GitHub, tmp_path: Path) -> Updater:
 
     settings = tmp_path / "settings.yaml"
     secrets = tmp_path / "secrets.json"
+    management_key = tmp_path / "management-key"
+    _ = management_key.write_text("hub-key\n", encoding="utf-8")
     pid_file = tmp_path / "pid"
     restarts = tmp_path / "restarts"
     _ = settings.write_text("port: 8317\n", encoding="utf-8")
@@ -297,6 +299,7 @@ def updater(github: GitHub, tmp_path: Path) -> Updater:
         "CPA_MODELS_CACHE": str(tmp_path / "models.json"),
         "CPA_RUNTIME_CONFIG": str(tmp_path / "runtime.yaml"),
         "CPA_SECRETS": str(secrets),
+        "CPA_MANAGEMENT_KEY": str(management_key),
         "CPA_PORT": "8317",
         "CPA_CONNECTIONS": str(tmp_path / "connections"),
     }

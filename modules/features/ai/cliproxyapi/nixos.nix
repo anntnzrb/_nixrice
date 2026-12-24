@@ -1,4 +1,5 @@
 {
+  config,
   inputs,
   lib,
   pkgs,
@@ -11,6 +12,8 @@ let
   secretsFile = "${stateDir}/secrets.json";
   modelsCache = "${stateDir}/models.json";
   runtimeConfig = "/run/${account}/config.yaml";
+  managementKey =
+    config.clan.core.vars.generators.cliproxyapi-management.files.key.path;
   authPort = 8318;
 
   quotaCredential = pkgs.writeText "opencode-go-quota.json" (
@@ -49,7 +52,7 @@ let
   );
 
   install = "${release} install --state ${releases} --version latest";
-  configure = "${configureScript} --settings ${baseConfig} --models-cache ${modelsCache}";
+  configure = "${configureScript} --settings ${baseConfig} --models-cache ${modelsCache} --management-key ${managementKey}";
 
   installIfMissing = pkgs.writeShellScript "cliproxyapi-install" ''
     [ -x "${releases}/current/cli-proxy-api" ] || exec ${install}
@@ -73,12 +76,21 @@ let
       CPA_MODELS_CACHE = modelsCache;
       CPA_RUNTIME_CONFIG = runtimeConfig;
       CPA_SECRETS = secretsFile;
+      CPA_MANAGEMENT_KEY = managementKey;
       CPA_PORT = toString settings.port;
     };
   };
 in
 {
-  imports = [ inputs.self.nixosModules.tailscale ];
+  imports = [
+    inputs.self.nixosModules.tailscale
+    (inputs.self + "/modules/features/ai/cliproxyapi/management-key.nix")
+  ];
+
+  clan.core.vars.generators.cliproxyapi-management.files.key = {
+    group = account;
+    mode = "0440";
+  };
 
   programs.nix-ld.enable = true;
 

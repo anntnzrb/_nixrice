@@ -113,22 +113,25 @@ def run(
     client_settings = settings.with_name("client-settings.json")
     if not client_settings.exists():
         _ = client_settings.write_text(json.dumps(CLIENT_SETTINGS), encoding="utf-8")
+    key_file = settings.with_name("management-key")
+    if not key_file.exists():
+        _ = key_file.write_text("hub-key\n", encoding="utf-8")
     path = os.environ["PATH"]
     if bin_dir is not None:
         path = f"{bin_dir}{os.pathsep}{path}"
     return subprocess.run(  # noqa: S603 - argv built from fixed paths
         [
             sys.executable,
-            "-c",
-            AS_LINUX,
             str(SCRIPT),
             command,
             "--channel",
-            "nightly",
+            "stable",
             "--settings",
             str(settings),
             "--gateway",
             gateway,
+            "--management-key",
+            str(key_file),
             "--npx",
             str(bin_dir / "npx") if bin_dir is not None else "/unused/npx",
         ],
@@ -658,6 +661,57 @@ def test_sync_twice_rewrites_nothing_the_second_time(
     assert not second.stdout
 
 
+@pytest.mark.parametrize("sources", [None, {}, {"cliproxy": {"url": "http://old"}}])
+def test_sync_declares_the_gateway_quota_source(
+    tmp_path: Path, declared: Path, sources: Json
+) -> None:
+    home = make_home(tmp_path, busy_status=None)
+    target = home / "userdata" / "settings.json"
+    document = obj(live_settings(home)) | {"usageLimitSources": sources}
+    _ = target.write_text(json.dumps(document), encoding="utf-8")
+    result = run(home, UNREACHABLE, "sync", declared)
+    assert result.returncode == 0, result.stderr
+    assert at(live_settings(home), "usageLimitSources") == {
+        "cliproxy": {
+            "kind": "cliproxy",
+            "url": "http://127.0.0.1:1",
+            "managementKey": "hub-key",
+        }
+    }
+
+
+def test_sync_continues_without_a_readable_management_key(
+    tmp_path: Path, declared: Path
+) -> None:
+    home = make_home(tmp_path, busy_status=None)
+    declared.with_name("management-key").mkdir()
+    result = run(home, UNREACHABLE, "sync", declared)
+    assert result.returncode == 0, result.stderr
+    assert "cannot read the management key" in result.stdout
+    assert "usageLimitSources" not in obj(live_settings(home))
+
+
+def test_sync_leaves_a_quota_source_t3_has_redacted(
+    tmp_path: Path, declared: Path
+) -> None:
+    home = make_home(tmp_path, busy_status=None)
+    target = home / "userdata" / "settings.json"
+    sources: Json = {
+        "cliproxy": {
+            "kind": "cliproxy",
+            "url": "http://127.0.0.1:1",
+            "managementKey": "redacted",
+            "enabled": False,
+        },
+        "other": {"kind": "http", "url": "http://other"},
+    }
+    document = obj(live_settings(home)) | {"usageLimitSources": sources}
+    _ = target.write_text(json.dumps(document), encoding="utf-8")
+    result = run(home, UNREACHABLE, "sync", declared)
+    assert result.returncode == 0, result.stderr
+    assert at(live_settings(home), "usageLimitSources") == sources
+
+
 @pytest.mark.parametrize("wrapped", [False, True])
 def test_sync_applies_desktop_settings_and_preserves_device_preferences(
     tmp_path: Path, gateway: str, declared: Path, *, wrapped: bool
@@ -752,7 +806,14 @@ def test_sync_creates_settings_when_none_exist(
     result = run(home, gateway, "sync", declared)
     assert result.returncode == 0, result.stderr
     assert live_settings(home) == {
-        "storageCleanup": {"worktreeOnMerge": True, "worktreeAfterDays": 30}
+        "storageCleanup": {"worktreeOnMerge": True, "worktreeAfterDays": 30},
+        "usageLimitSources": {
+            "cliproxy": {
+                "kind": "cliproxy",
+                "url": gateway.removesuffix("/v1"),
+                "managementKey": "hub-key",
+            }
+        },
     }
 
 

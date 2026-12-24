@@ -643,6 +643,27 @@ def merge_config(
     return yaml.safe_dump(config, sort_keys=False)
 
 
+def set_management_key(config_yaml: str, key: str) -> str:
+    """Add the management key to a rendered config.
+
+    Returns:
+        The config as YAML with `remote-management.secret-key` set.
+
+    Raises:
+        ConfigureError: The key is empty or `remote-management` is not an object.
+    """
+    if not key:
+        msg = "management key is empty"
+        raise ConfigureError(msg)
+    config = yaml_load(config_yaml)
+    management = config.get("remote-management", {}) if is_obj_dict(config) else None
+    if not is_obj_dict(config) or not is_obj_dict(management):
+        msg = "'remote-management' must be an object"
+        raise ConfigureError(msg)
+    config["remote-management"] = management | {"secret-key": key}
+    return yaml.safe_dump(config, sort_keys=False)
+
+
 def write_in_place(path: Path, content: str) -> None:
     """Rewrite the live config without replacing its inode.
 
@@ -662,6 +683,7 @@ class Arguments(argparse.Namespace):
     settings: str = ""
     secrets: str = ""
     models_cache: str = ""
+    management_key: str = ""
     out: str | None = None
 
 
@@ -676,7 +698,10 @@ def run(args: Arguments) -> None:
         else {}
     )
     pools = parse_secrets_json(secrets_text)
-    rendered_yaml = merge_config(settings_text, pools, cache=cache)
+    rendered_yaml = set_management_key(
+        merge_config(settings_text, pools, cache=cache),
+        Path(args.management_key).read_text(encoding="utf-8").strip(),
+    )
     liberion.write_atomic(
         cache_path, f"{json.dumps(cache, indent=2, sort_keys=True)}\n", mode=0o600
     )
@@ -699,6 +724,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     _ = parser.add_argument(
         "--models-cache", required=True, help="Path to the discovered-model cache"
+    )
+    _ = parser.add_argument(
+        "--management-key", required=True, help="Path to the management key file"
     )
     _ = parser.add_argument(
         "--out", help="Output runtime config YAML path; omit to refresh only the cache"

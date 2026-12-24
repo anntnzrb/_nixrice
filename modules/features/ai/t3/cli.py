@@ -30,6 +30,7 @@ if TYPE_CHECKING:
 type JsonObject = dict[str, liberion.Json]
 
 CLAUDE_INSTANCE = "claudeAgent"
+QUOTA_SOURCE = "cliproxy"
 BUSY_RUN_STATES = ("queued", "preparing", "starting", "running", "waiting")
 
 
@@ -41,6 +42,7 @@ class Context:
     channel: str
     settings: Path
     gateway: str
+    management_key: Path
     npx: str
 
     @property
@@ -69,6 +71,7 @@ class Args(argparse.Namespace):
     channel: str = ""
     settings: Path = Path()
     gateway: str = ""
+    management_key: Path = Path()
     npx: str = ""
 
 
@@ -167,6 +170,31 @@ def refresh_claude_models(path: Path, gateway: str) -> None:
     liberion.write_json(path, live)
 
 
+def declare_quota_source(path: Path, gateway: str, key_file: Path) -> None:
+    """Add the gateway as a usage-limit source unless it is already declared.
+
+    T3 moves the key to its secret store and redacts it in the settings file, so
+    writing the source again on every run would make T3 rewrite the file each time.
+    """
+    live = liberion.read_json_object(path) or {}
+    sources = live.get("usageLimitSources")
+    if not isinstance(sources, dict):
+        sources = {}
+        live["usageLimitSources"] = sources
+    url = gateway.rstrip("/").removesuffix("/v1")
+    source = sources.get(QUOTA_SOURCE)
+    if isinstance(source, dict) and source.get("url") == url:
+        return
+    try:
+        key = key_file.read_text(encoding="utf-8").strip()
+    except OSError as error:
+        say(f"cannot read the management key ({error}); usage limits unchanged")
+        return
+    sources[QUOTA_SOURCE] = {"kind": "cliproxy", "url": url, "managementKey": key}
+    say(f"usage limits -> {url}")
+    liberion.write_json(path, live)
+
+
 def apply_settings(ctx: Context) -> None:
     """Merge declared settings into the server and desktop client files.
 
@@ -176,6 +204,7 @@ def apply_settings(ctx: Context) -> None:
     """
     server = ctx.userdata / "settings.json"
     _ = merge_settings.apply(ctx.settings, server)
+    declare_quota_source(server, ctx.gateway, ctx.management_key)
     refresh_claude_models(server, ctx.gateway)
     _ = merge_settings.apply(
         ctx.settings.with_name("client-settings.json"),

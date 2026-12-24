@@ -214,6 +214,8 @@ def run_configure(tmp_path: Path, base_url: str) -> dict[str, object]:
     _ = secrets.write_text(
         json.dumps({"CLIPROXY_CREDENTIAL_POOLS": {"zen": [{"apiKey": "zen-key"}]}})
     )
+    key = tmp_path / "management-key"
+    _ = key.write_text("hub-key\n")
     out = tmp_path / "config.yaml"
     code = configure.main([
         "--settings",
@@ -222,6 +224,8 @@ def run_configure(tmp_path: Path, base_url: str) -> dict[str, object]:
         str(secrets),
         "--models-cache",
         str(tmp_path / "models.json"),
+        "--management-key",
+        str(key),
         "--out",
         str(out),
     ])
