@@ -52,7 +52,8 @@ probes:
 # Run gates on a Linux host against this working tree: `just remote check probes`.
 [positional-arguments]
 remote +gates:
-    nix run --inputs-from path:. nixpkgs#rsync -- -a --no-perms --executability --delete --exclude-from=.gitignore ./ "${GATE_HOST:-oulu}:.cache/rice-gates/"
+    ssh "${GATE_HOST:-oulu}" "rm -rf .cache/rice-gates"
+    nix run --inputs-from path:. nixpkgs#rsync -- -a --no-perms --exclude-from=.gitignore ./ "${GATE_HOST:-oulu}:.cache/rice-gates/"
     ssh "${GATE_HOST:-oulu}" "cd .cache/rice-gates && for gate in $*; do nix run --inputs-from path:. nixpkgs#just -- \$gate || exit; done"
 
 snap:
