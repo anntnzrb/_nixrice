@@ -58,6 +58,7 @@ in
   force-model-prefix = true;
   ws-auth = false;
 
+  tls-handshake-timeout-seconds = 15;
   request-retry = 3;
   max-retry-credentials = 0;
   max-retry-interval = 30;
@@ -79,16 +80,23 @@ in
     session-affinity = true;
     session-affinity-ttl = "1h";
     session-affinity-subagents = true;
+    session-affinity-rebind-on = "quota";
   };
+
+  claude-header-defaults.native-entrypoints = [ "t3-code" ];
 
   codex = {
     disable-codex-cloaking = false;
     stream-bootstrap-buffering = true;
     stream-bootstrap-timeout = "60s";
     model-level-cooling = true;
+    upstream-request-compression = true;
   };
 
-  claude.model-level-cooling = true;
+  claude = {
+    model-level-cooling = true;
+    upstream-request-compression = true;
+  };
 
   antigravity = {
     connection-pool = {
