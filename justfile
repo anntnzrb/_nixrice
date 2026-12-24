@@ -49,6 +49,12 @@ report ref="HEAD":
 probes:
     nix run --inputs-from path:. nixpkgs#python3 -- scripts/ci/ci.py probes
 
+# Run gates on a Linux host against this working tree: `just remote check probes`.
+[positional-arguments]
+remote +gates:
+    nix run --inputs-from path:. nixpkgs#rsync -- -a --no-perms --executability --delete --exclude-from=.gitignore ./ "${GATE_HOST:-oulu}:.cache/rice-gates/"
+    ssh "${GATE_HOST:-oulu}" "cd .cache/rice-gates && nix run --inputs-from path:. nixpkgs#just -- $*"
+
 snap:
     nix run --inputs-from path:. nixpkgs#python3 -- scripts/ci/ci.py snap
 

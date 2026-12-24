@@ -393,6 +393,10 @@ share becomes its own package.
 Evaluation reads the working tree through `path:.`, so new files count without
 `git add`. None of these touch a machine; only `just fmt` edits files.
 
+From a laptop, run `just remote test report check` instead of the local gates:
+it copies the working tree to a Linux host (`GATE_HOST`, default in the `justfile`) and runs
+them there. Gates that edit files, such as `just fmt`, run locally.
+
 - `just test`: run `tests/` (lib discovery + every machine keeps fleet SSH access); fast
 - `just report [ref]`: what your change does to each machine and home (packages, files, services, users, env, PATH order, and the names of derivations whose own text or sources changed) versus `ref`; empty = no behaviour change; minutes
 - `just snap`: print every machine/home drvPath, archived and unbuilt ones included, a quick "does it still evaluate"; fast. Build exclusions are the default of `scripts/ci/targets.nix`; evaluation checks pass `all = true`
