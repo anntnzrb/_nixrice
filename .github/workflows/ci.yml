@@ -33,19 +33,19 @@ jobs:
 
   probe-plan:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 5
     outputs:
       targets: ${{ steps.plan.outputs.targets }}
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-
-      - uses: ./.github/actions/setup-nix
+          sparse-checkout: scripts/ci/parts.json
+          sparse-checkout-cone-mode: false
 
       - id: plan
         run: |
-          targets="$(nix run --inputs-from path:. nixpkgs#python3 -- scripts/ci/ci.py probe-plan)"
+          targets="$(jq -c 'to_entries | map(.key as $target | range(.value) | {target: "\($target)/\(.)"})' scripts/ci/parts.json)"
           echo "targets=$targets" >> "$GITHUB_OUTPUT"
           echo "Probe shards: $targets" >> "$GITHUB_STEP_SUMMARY"
 

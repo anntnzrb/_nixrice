@@ -196,13 +196,14 @@ def cmd_build(argv: list[str]) -> int:
     return 0
 
 
-def probe_parts() -> int:
-    """Read the probe shard count from parts.nix.
+def probe_parts() -> dict[str, int]:
+    """Read how many shards CI splits each probe target into.
 
     Returns:
-        The number of home-probe shards.
+        The shard count of every probe target.
     """
-    return int((HERE / "parts.nix").read_text(encoding="utf-8").strip())
+    raw = (HERE / "parts.json").read_text(encoding="utf-8")
+    return cast("dict[str, int]", json.loads(raw))
 
 
 def default_workers(memory_mib: int) -> int:
@@ -237,16 +238,17 @@ def validate_target(arg: str) -> tuple[str | None, str]:
     Returns:
         The target (None when empty) and the part as a nix literal.
     """
-    plain = ("", "nixos-probe", "darwin-probe", "home-probe", "home-darwin-probe")
-    if arg in plain:
-        return (arg or None), "null"
-    for prefix in ("home-probe/", "home-darwin-probe/"):
-        if arg.startswith(prefix):
-            part = arg[len(prefix) :]
-            if not part.isdigit() or int(part) >= probe_parts():
-                unknown(arg)
-            return arg[: len(prefix) - 1], part
-    unknown(arg)
+    if not arg:
+        return None, "null"
+    target, slash, part = arg.partition("/")
+    count = probe_parts().get(target)
+    if count is None:
+        unknown(arg)
+    if not slash:
+        return target, "null"
+    if not part.isdecimal() or int(part) >= count:
+        unknown(arg)
+    return target, part
 
 
 def probe_output(root: Path, arg: str) -> str:
@@ -350,20 +352,6 @@ def cmd_check_probes(argv: list[str]) -> int:
         diff = difflib.unified_diff(expected, actual, lineterm="")
         _ = sys.stdout.write("\n".join(diff) + "\n")
         return 1
-    return 0
-
-
-def cmd_probe_plan(_argv: list[str]) -> int:
-    """Print the probe shard matrix as compact JSON.
-
-    Returns:
-        Zero.
-    """
-    parts = int(nix_eval(f"toString (import {HERE}/parts.nix)", raw=True))
-    names = ["nixos-probe", "darwin-probe"]
-    names += [f"home-probe/{part}" for part in range(parts)]
-    names += [f"home-darwin-probe/{part}" for part in range(parts)]
-    print(compact([{"target": name} for name in names]))
     return 0
 
 
@@ -804,7 +792,6 @@ def main(argv: list[str] | None = None) -> int:
         "deploy-spec": cmd_deploy_spec,
         "drvdiff": cmd_drvdiff,
         "probe": cmd_probe,
-        "probe-plan": cmd_probe_plan,
         "report": cmd_report,
         "snap": cmd_snap,
         "uncached": cmd_uncached,

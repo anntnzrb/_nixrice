@@ -401,7 +401,7 @@ them there. Gates that edit files, such as `just fmt`, run locally.
 - `just test`: run `tests/` (lib discovery + every machine keeps fleet SSH access); fast
 - `just report [ref]`: what your change does to each machine and home (packages, files, services, users, env, PATH order, and the names of derivations whose own text or sources changed) versus `ref`; empty = no behaviour change; minutes
 - `just snap`: print every machine/home drvPath, archived and unbuilt ones included, a quick "does it still evaluate"; fast. Build exclusions are the default of `scripts/ci/targets.nix`; evaluation checks pass `all = true`
-- `just probes`: locally import every feature into a real host with `nix-eval-jobs`; `probes.nix` takes `target`/`part`/`parts` so the run can shard (`ci.py probe` validates `part < parts`, `ci.py probe-plan` generates the CI matrix); fails if the set that does not evaluate differs from `tests/probe-errors.txt` (`PROBE_WORKERS`, default one per core capped so workers at `PROBE_MAX_MEMORY` fit in half of RAM; `PROBE_MAX_MEMORY`, default 2048 MiB); slow
+- `just probes`: locally import every feature into a real host with `nix-eval-jobs`; `probes.nix` takes `target`/`part`/`parts` so the run can shard (`ci.py probe` validates `part` against `scripts/ci/parts.json`); fails if the set that does not evaluate differs from `tests/probe-errors.txt` (`PROBE_WORKERS`, default one per core capped so workers at `PROBE_MAX_MEMORY` fit in half of RAM; `PROBE_MAX_MEMORY`, default 2048 MiB); slow
 - `just drvdiff [ref]`: prove a pure refactor, machine, home **and** per-feature drvPaths identical to `ref` (the only check covering features no machine uses); slow
 - `just check`: the CI `check` job: flake-checker, a darwin and home evaluation snapshot, one `nix flake check` (formatting, lint hooks, tests; `--all-systems` on Linux), the x86_64-linux Python check (basedpyright, pytest, coverage; a Mac needs a Linux builder for it), `clan vars check`; minutes
 - `just fmt`: treefmt (`flake/dev.nix`: nixfmt, shfmt, just); use this, not `nixpkgs#nixfmt`; fast
@@ -510,14 +510,15 @@ Deploys are supervised: the owner agrees, agents may execute.
   generate secrets with `clan vars generate <machine>`, never by hand
 
 ### CI (`.github/workflows/`)
-- `ci.yml`: `just check` (Linux; it evaluates darwin too), then
-  `ci.py probe-plan` reads the shard count from `scripts/ci/parts.nix` and
-  generates a dynamic matrix of target-based probe shards (sorted module
-  names alternate across shards) run by `probe-shards`, gated by the required
+- `ci.yml`: `just check` (Linux; it evaluates darwin too). `probe-plan`
+  turns `scripts/ci/parts.json`, the shard count of each probe target, into
+  the matrix of probe shards (sorted module names alternate across shards)
+  with the runner's `jq`, because installing Nix would delay every shard;
+  `probe-shards` runs them, gated by the required
   `probes` job; on PRs the `just report` summary against the base branch.
   Each shard compares its output against the matching subset of
-  `tests/probe-errors.txt`. The shard count lives only in
-  `scripts/ci/parts.nix`; never write a count anywhere else — everything
+  `tests/probe-errors.txt`. Shard counts live only in
+  `scripts/ci/parts.json`; never write a count anywhere else — everything
   derives from it. Pushes that only touch docs (`**/*.md`, `docs/`,
   `COPYING`) skip it; PRs always run it because the `dev` ruleset requires
   `check`, `probes` and `builds`, and a path-filtered required check never

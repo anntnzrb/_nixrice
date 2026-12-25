@@ -1,0 +1,6 @@
+{
+  "nixos-probe": 5,
+  "darwin-probe": 4,
+  "home-probe": 6,
+  "home-darwin-probe": 6
+}

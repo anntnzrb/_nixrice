@@ -110,9 +110,10 @@ def test_validate_target_plain_and_parts() -> None:
     )
     assert validate("") == (None, "null")
     assert validate("nixos-probe") == ("nixos-probe", "null")
+    assert validate("nixos-probe/0") == ("nixos-probe", "0")
     assert validate("home-probe/0") == ("home-probe", "0")
     assert validate("home-darwin-probe/1") == ("home-darwin-probe", "1")
-    for bad in ("home-probe/", "home-probe/x", "home-probe/2", "bogus"):
+    for bad in ("home-probe/", "home-probe/x", "home-probe/99", "bogus", "bogus/0"):
         with pytest.raises(SystemExit) as err:
             _ = validate(bad)
         assert err.value.code == 2

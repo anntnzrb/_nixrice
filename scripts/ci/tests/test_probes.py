@@ -227,7 +227,7 @@ def test_defaults_and_target_matrix(probes_env: dict[str, str]) -> None:
 
 def test_shard_selection_and_acceptance(probes_env: dict[str, str]) -> None:
     root = fixture_root(probes_env)
-    for target in ("home-probe", "home-darwin-probe"):
+    for target in ("nixos-probe", "darwin-probe", "home-probe", "home-darwin-probe"):
         for part in (0, 1):
             done = check_probes(probes_env, root, f"{target}/{part}")
             assert done.returncode == 0
@@ -260,8 +260,8 @@ def test_evaluator_failure_propagates_status(probes_env: dict[str, str]) -> None
     [
         ("probe", "nixos-probe; touch /tmp/probe-target-accepted"),
         ("probes", "nixos-probe; touch /tmp/probe-target-accepted"),
-        ("probes", "home-probe/2"),
-        ("probes", "nixos-probe/0"),
+        ("probes", "home-probe/99"),
+        ("probes", "nixos-probe/99"),
     ],
 )
 def test_invalid_target_never_reaches_eval_jobs(

@@ -9,7 +9,8 @@ let
   f = builtins.getFlake flake;
   inherit (f.inputs.nixpkgs) lib;
   inherit (import "${f}/identity.nix") user;
-  shardCount = if parts != null then parts else import ./parts.nix;
+  shardCount =
+    if parts != null then parts else (lib.importJSON ./parts.json).${target};
   inherit
     (import "${f}/lib" {
       inherit lib;
