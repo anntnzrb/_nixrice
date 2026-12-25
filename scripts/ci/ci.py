@@ -526,20 +526,16 @@ def evaluate_tree(tree: Path) -> tuple[list[str], str]:
     Returns:
         The sorted fingerprint rows and the targets as JSON.
     """
-    data = cast(
-        "dict[str, Json]",
-        parse_json(
-            nix_eval(
-                f'let flake = builtins.getFlake "path:{tree}"; in {{'
-                f" fingerprint = import {HERE}/fingerprint.nix {{ inherit flake; }};"
-                f" targets = import {HERE}/targets.nix"
-                " { all = true; inherit flake; }; }",
-                "--option",
-                "eval-cache",
-                "false",
-            )
-        ),
-    )
+    expr = f"""
+  let
+    flake = builtins.getFlake "path:{tree}";
+  in
+  {{
+    fingerprint = import {HERE}/fingerprint.nix {{ inherit flake; }};
+    targets = import {HERE}/targets.nix {{ inherit flake; all = true; }};
+  }}"""
+    raw = nix_eval(expr, "--option", "eval-cache", "false")
+    data = cast("dict[str, Json]", parse_json(raw))
     return flatten(data["fingerprint"]), json.dumps(data["targets"])
 
 
