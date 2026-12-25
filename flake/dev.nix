@@ -52,11 +52,9 @@
           }
           ''
             cd ${self}
-            basedpyright --pythonpath ${lib.getExe python} &
-            types=$!
+            basedpyright --pythonpath ${lib.getExe python}
             export COVERAGE_FILE=$TMPDIR/.coverage
             ${lib.getExe python} -m coverage run -m pytest
-            wait "$types"
             ${lib.getExe python} -m coverage combine --quiet
             ${lib.getExe python} -m coverage report
             touch $out
