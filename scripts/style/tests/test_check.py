@@ -1,20 +1,33 @@
-"""Exercise the style checker through its CLI with real Nix files."""
+"""Exercise the style checker through its entry point with real Nix files."""
 
 from __future__ import annotations
 
 import subprocess
 import sys
+from contextlib import redirect_stderr, redirect_stdout
+from io import StringIO
 from pathlib import Path
+from typing import TYPE_CHECKING, cast
+from unittest import mock
 
 import pytest
 
+from conftest import load_module
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
 SCRIPT = Path(__file__).parents[1] / "check.py"
+main = cast("Callable[[], int]", load_module("style_check", SCRIPT).main)
 
 
 def run_check(
     tmp_path: Path, files: dict[str, str]
 ) -> subprocess.CompletedProcess[str]:
-    """Create a repository fixture and run the actual CLI.
+    """Create a repository fixture and run the checker's entry point.
+
+    It runs in this process: starting an interpreter under coverage for each
+    case costs more than the check itself.
 
     Returns:
         The command's exit status and diagnostics.
@@ -23,12 +36,32 @@ def run_check(
         path = tmp_path / name
         path.parent.mkdir(parents=True, exist_ok=True)
         _ = path.write_text(source, encoding="utf-8")
-    return subprocess.run(  # noqa: S603 - fixed script and temporary fixture root
-        [sys.executable, str(SCRIPT), str(tmp_path)],
-        check=False,
-        capture_output=True,
-        text=True,
+    argv = [str(SCRIPT), str(tmp_path)]
+    stdout, stderr = StringIO(), StringIO()
+    with (
+        mock.patch.object(sys, "argv", argv),
+        redirect_stdout(stdout),
+        redirect_stderr(stderr),
+    ):
+        status = main()
+    return subprocess.CompletedProcess(
+        argv, status, stdout.getvalue(), stderr.getvalue()
     )
+
+
+def test_command_exit_status(tmp_path: Path) -> None:
+    """The script itself passes the entry point's status to its caller."""
+    module = tmp_path / "modules/features/example/home.nix"
+    module.parent.mkdir(parents=True)
+    for source, status in (("{}", 0), ("_: {}", 1)):
+        _ = module.write_text(source, encoding="utf-8")
+        result = subprocess.run(  # noqa: S603 - fixed script and temporary fixture root
+            [sys.executable, str(SCRIPT), str(tmp_path)],
+            check=False,
+            capture_output=True,
+            text=True,
+        )
+        assert result.returncode == status, result.stderr
 
 
 @pytest.mark.parametrize(
