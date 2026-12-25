@@ -53,16 +53,13 @@ in
     acpRegistry_devin = {
       driver = "acpRegistry";
       displayName = "Devin";
-      enabled = true;
+      enabled = false;
       config = {
         agentId = "devin";
         commandPath = "devin";
       };
     };
-    pi = {
-      driver = "pi";
-      enabled = true;
-    };
+    pi = disabled "pi";
     codex = {
       driver = "codex";
       enabled = true;
