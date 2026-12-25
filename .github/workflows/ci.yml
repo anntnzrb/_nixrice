@@ -50,6 +50,18 @@ jobs:
           - darwin-probe/3/4
           - home-probe/0/7
           - home-probe/1/7
+          - home-probe/2/7
+          - home-probe/3/7
+          - home-probe/4/7
+          - home-probe/5/7
+          - home-probe/6/7
+          - home-darwin-probe/0/7
+          - home-darwin-probe/1/7
+          - home-darwin-probe/2/7
+          - home-darwin-probe/3/7
+          - home-darwin-probe/4/7
+          - home-darwin-probe/5/7
+          - home-darwin-probe/6/7
     steps:
       - uses: actions/checkout@v7
         with:
