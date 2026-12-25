@@ -20,6 +20,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING, NoReturn, cast
@@ -542,6 +543,21 @@ def flat(tree: Path) -> list[str]:
     return flatten(parse_json(done.stdout))
 
 
+def evaluate_tree(tree: Path) -> tuple[list[str], str]:
+    """Evaluate what the report compares for one tree.
+
+    Returns:
+        The fingerprint rows and the JSON list of every target.
+    """
+    targets = nix_eval(
+        f'import {HERE}/targets.nix {{ all = true; flake = "path:{tree}"; }}',
+        "--option",
+        "eval-cache",
+        "false",
+    )
+    return flat(tree), targets
+
+
 def diff_rows(before: list[str], after: list[str]) -> list[str]:
     """Diff two row sets re-signed as ``- ``/``+ `` lines.
 
@@ -604,21 +620,10 @@ def cmd_report(argv: list[str]) -> int:
     ref = argv[0] if argv else "HEAD"
     with tempfile.TemporaryDirectory() as tmpdir:
         tmp = Path(tmpdir)
-        with base_worktree(tmp, ref) as base:
-            before_rows = flat(base)
-            before_targets = nix_eval(
-                f'import {HERE}/targets.nix {{ all = true; flake = "path:{base}"; }}',
-                "--option",
-                "eval-cache",
-                "false",
-            )
-        after_rows = flat(Path.cwd())
-        after_targets = nix_eval(
-            f'import {HERE}/targets.nix {{ all = true; flake = "path:{Path.cwd()}"; }}',
-            "--option",
-            "eval-cache",
-            "false",
-        )
+        with base_worktree(tmp, ref) as base, ThreadPoolExecutor() as pool:
+            before = pool.submit(evaluate_tree, base)
+            after_rows, after_targets = evaluate_tree(Path.cwd())
+            before_rows, before_targets = before.result()
         _ = sys.stdout.write(report_diff(before_rows, after_rows))
         before_file = tmp / "before.json"
         after_file = tmp / "after.json"
