@@ -1,5 +1,5 @@
 name: Set up Nix and Cachix
-description: Install Nix and configure the anntnzrb cache
+description: Install Nix with the anntnzrb cache; install Cachix only to push
 inputs:
   cachix-auth-token:
     description: Token for pushing to Cachix
@@ -14,11 +14,8 @@ runs:
       with:
         extra-conf: |
           extra-experimental-features = pipe-operators
-    - if: inputs.push != 'true'
-      uses: cachix/cachix-action@v17
-      with:
-        name: anntnzrb
-        skipPush: true
+          extra-substituters = https://anntnzrb.cachix.org
+          extra-trusted-public-keys = anntnzrb.cachix.org-1:hG29RyjX45a9q1nZqdvOJUQ6nRDG/Jj4yt2d1dpWCgE=
     - if: inputs.push == 'true'
       uses: cachix/cachix-action@v17
       with:
