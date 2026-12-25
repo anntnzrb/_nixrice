@@ -20,7 +20,6 @@ import signal
 import subprocess
 import sys
 import tempfile
-from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING, NoReturn, cast
@@ -606,10 +605,9 @@ def cmd_report(argv: list[str]) -> int:
     ref = argv[0] if argv else "HEAD"
     with tempfile.TemporaryDirectory() as tmpdir:
         tmp = Path(tmpdir)
-        with base_worktree(tmp, ref) as base, ThreadPoolExecutor() as pool:
-            before = pool.submit(evaluate_tree, base)
-            after_rows, after_targets = evaluate_tree(Path.cwd())
-            before_rows, before_targets = before.result()
+        with base_worktree(tmp, ref) as base:
+            before_rows, before_targets = evaluate_tree(base)
+        after_rows, after_targets = evaluate_tree(Path.cwd())
         _ = sys.stdout.write(report_diff(before_rows, after_rows))
         before_file = tmp / "before.json"
         after_file = tmp / "after.json"
