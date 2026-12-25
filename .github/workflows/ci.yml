@@ -68,6 +68,8 @@ jobs:
       - name: Check probes
         env:
           PROBE_TARGET: ${{ matrix.target }}
+          PROBE_WORKERS: 4
+          PROBE_MAX_MEMORY: 3072
         run: nix run --inputs-from path:. nixpkgs#python3 -- scripts/ci/ci.py probes . "$PROBE_TARGET"
 
   probes:
