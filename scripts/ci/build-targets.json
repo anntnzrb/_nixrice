@@ -1,0 +1,9 @@
+[
+  { "name": "accra", "attr": "nixosConfigurations.accra.config.system.build.toplevel", "os": "ubuntu-latest" },
+  { "name": "oulu", "attr": "nixosConfigurations.oulu.config.system.build.toplevel", "os": "ubuntu-latest" },
+  { "name": "solna", "attr": "nixosConfigurations.solna.config.system.build.toplevel", "os": "ubuntu-latest" },
+  { "name": "zadar", "attr": "nixosConfigurations.zadar.config.system.build.toplevel", "os": "ubuntu-latest" },
+  { "name": "beirut", "attr": "darwinConfigurations.beirut.system", "os": "macos-latest" },
+  { "name": "devshell-aarch64-darwin", "attr": "devShells.aarch64-darwin.default", "os": "macos-latest" },
+  { "name": "devshell-x86_64-linux", "attr": "devShells.x86_64-linux.default", "os": "ubuntu-latest" }
+]

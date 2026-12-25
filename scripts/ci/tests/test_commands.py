@@ -148,17 +148,33 @@ def test_uncached_filters_only_cache_misses(env: dict[str, str]) -> None:
     assert cast("dict[str, str]", json.loads(rows[0]))["name"] == "solna"
 
 
-def test_build_plan_matrix_shape(env: dict[str, str]) -> None:
-    done = ci(env, "build-plan")
-    assert done.returncode == 0
-    matrix = cast("object", json.loads(done.stdout))
-    assert matrix == [
-        {
-            "name": "solna",
-            "attr": "nixosConfigurations.solna.config.system.build.toplevel",
-            "os": "ubuntu-latest",
-        }
-    ]
+def test_build_uncached_builds_only_cache_misses(env: dict[str, str]) -> None:
+    write_mock(
+        Path(env["PATH"].split(os.pathsep)[0]),
+        "nix",
+        (
+            'printf \'%s\\n\' "$*" >>"${MOCK_LOG}"\n'
+            'if [ "$1" = eval ]; then printf "%s\\n" "${MOCK_TARGET}"; fi\n'
+            'if [ "$1" = build ]; then exit "${MOCK_BUILD:-0}"; fi\n'
+        ),
+    )
+    missing, cached = (
+        json.dumps({"drvPath": target["drvPath"], "out": target["out"]})
+        for target in TARGETS
+    )
+    log = Path(env["MOCK_LOG"])
+
+    done = ci(env | {"MOCK_TARGET": cached}, "build-uncached", "x")
+    assert done.returncode == 0, done.stderr
+    assert "x is already cached" in done.stdout
+    assert "build " not in log.read_text(encoding="utf-8")
+
+    done = ci(env | {"MOCK_TARGET": missing}, "build-uncached", "x")
+    assert done.returncode == 0, done.stderr
+    assert f"{TARGETS[0]['drvPath']}^*" in log.read_text(encoding="utf-8")
+
+    done = ci(env | {"MOCK_TARGET": missing, "MOCK_BUILD": "3"}, "build-uncached", "x")
+    assert done.returncode == 3
 
 
 def test_build_passes_flake_attributes(env: dict[str, str]) -> None:

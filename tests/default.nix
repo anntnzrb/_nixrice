@@ -494,6 +494,21 @@ let
     lib.optional (lib.sort lib.lessThan expected != lib.sort lib.lessThan actual)
       "admins: sops/users/${identity.user} keys are not identity.keys.adminAge plus every admin machine's admin-age key; run `just admins`";
 
+  buildTargets =
+    let
+      os = {
+        x86_64-linux = "ubuntu-latest";
+        aarch64-darwin = "macos-latest";
+      };
+      expected = map (t: {
+        inherit (t) name attr;
+        os = os.${t.system};
+      }) (import (self + "/scripts/ci/targets.nix") { flake = self; });
+      actual = lib.importJSON (self + "/scripts/ci/build-targets.json");
+    in
+    lib.optional (expected != actual)
+      "build targets: scripts/ci/build-targets.json must be ${builtins.toJSON expected}";
+
   layout =
     self.clan.inventory.machines
     |> lib.mapAttrsToList (
@@ -565,6 +580,7 @@ map (
   "lib: ${t.name}: expected ${builtins.toJSON t.expected}, got ${builtins.toJSON t.result}"
 ) libFailures
 ++ admins
+++ buildTargets
 ++ layout
 ++ import ./fingerprint.nix { inherit lib self; }
 ++ (
