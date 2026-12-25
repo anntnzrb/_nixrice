@@ -722,11 +722,12 @@ def check_vars() -> None:
     """Check that every machine's generated vars exist and are valid."""
     run([
         "nix",
-        "develop",
+        "run",
         *NIX_OPTIONS,
+        "--inputs-from",
         "path:.",
-        "-c",
-        "clan",
+        "clan-core#clan-cli",
+        "--",
         "vars",
         "check",
         "--flake",
