@@ -36,8 +36,8 @@ TARGETS = [
 ]
 
 # Emits the fixture targets for targets.nix deploy-targets.nix evals, "2" for
-# parts.nix, the raw attr list when asked for build attrs, the fingerprint and
-# targets when it mentions fingerprint.nix, and a no-op for everything else.
+# parts.nix, the raw attr list when asked for build attrs, the fingerprint when
+# it mentions fingerprint.nix, and a no-op for everything else.
 NIX_MOCK = """\
 expr=
 out_paths=
