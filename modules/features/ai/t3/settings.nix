@@ -26,11 +26,11 @@ in
 
   textGenerationModelSelection = {
     instanceId = "opencode";
-    model = "cliproxy/gemini-4-hydrogen-high";
+    model = "opencode/deepseek-v4.1-flash-free";
     options = [
       {
         id = "variant";
-        value = "high";
+        value = "max";
       }
     ];
   };
@@ -53,16 +53,13 @@ in
     acpRegistry_devin = {
       driver = "acpRegistry";
       displayName = "Devin";
-      enabled = true;
+      enabled = false;
       config = {
         agentId = "devin";
         commandPath = "devin";
       };
     };
-    pi = {
-      driver = "pi";
-      enabled = true;
-    };
+    pi = disabled "pi";
     codex = {
       driver = "codex";
       enabled = true;
