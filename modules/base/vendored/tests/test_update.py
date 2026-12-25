@@ -532,9 +532,10 @@ def test_update_repo_refuses_a_symlinked_git_directory(
 
 
 def test_invalid_sparse_config_fails_the_update(
-    tmp_path: Path, remotes: Remotes
+    tmp_path: Path, remotes: Remotes, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A core.sparseCheckout value Git cannot parse stops the update."""
+    monkeypatch.setenv("VENDORED_RETRY_DELAY", "0")
     repo = tmp_path / "repo"
     clone(remotes.remote, repo)
     _ = git(repo, "config", "core.sparseCheckout", "junk")
