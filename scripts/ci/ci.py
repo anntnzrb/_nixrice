@@ -147,26 +147,28 @@ def cmd_uncached(_argv: list[str]) -> int:
     return 0
 
 
-def cmd_build_plan(_argv: list[str]) -> int:
-    """Print the matrix of cached-missing targets as compact JSON.
+def cmd_build_uncached(argv: list[str]) -> int:
+    """Build one flake attribute unless the binary cache already holds it.
 
     Returns:
-        Zero.
+        Zero; exits with the build's status when it fails.
     """
-    targets = eval_targets(f"git+file://{Path.cwd()}")
-    runners = {"x86_64-linux": "ubuntu-latest", "aarch64-darwin": "macos-latest"}
-    missing = [
-        {
-            "name": t["name"],
-            "attr": t["attr"],
-            "os": runners[str(t["system"])],
-        }
-        for t in (
-            cast("dict[str, Json]", parse_json(line))
-            for line in uncached_lines([compact(t) for t in targets])
-        )
-    ]
-    print(compact(missing))
+    (attr,) = argv
+    # Building the instantiated derivation avoids a second evaluation, and the
+    # cache lookup avoids substituting a closure that needs no build.
+    target = capture([
+        "nix",
+        "eval",
+        "--json",
+        f"git+file://{Path.cwd()}#{attr}",
+        "--apply",
+        "d: { inherit (d) drvPath; out = d.outPath; }",
+    ]).stdout.strip()
+    if not uncached_lines([target]):
+        print(f"{attr} is already cached")
+        return 0
+    drv = cast("dict[str, str]", json.loads(target))["drvPath"]
+    run(["nix", "build", "--no-link", "--print-build-logs", f"{drv}^*"])
     return 0
 
 
@@ -798,7 +800,7 @@ def main(argv: list[str] | None = None) -> int:
     commands = {
         "admins": cmd_admins,
         "build": cmd_build,
-        "build-plan": cmd_build_plan,
+        "build-uncached": cmd_build_uncached,
         "check": cmd_check,
         "probes": cmd_check_probes,
         "deploy-spec": cmd_deploy_spec,

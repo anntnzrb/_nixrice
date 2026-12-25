@@ -522,10 +522,12 @@ Deploys are supervised: the owner agrees, agents may execute.
   `COPYING`) skip it; PRs always run it because the `dev` ruleset requires
   `check`, `probes` and `builds`, and a path-filtered required check never
   reports and blocks merge
-- `build.yml`: `ci.py build-plan` lists the targets from
-  `scripts/ci/targets.nix` missing from the Cachix cache; each builds on its
-  own runner and is pushed. Nothing uncached = nothing built. Dev shells are
-  targets too so sandboxes substitute `clan-cli`
+- `build.yml`: every entry of `scripts/ci/build-targets.json` gets a runner
+  that evaluates its target, stops if the Cachix cache has it (`ci.py
+  build-uncached`), and otherwise builds and pushes it. The list exists so no
+  job has to evaluate the fleet before the builds start; `tests/` fails when
+  it differs from `scripts/ci/targets.nix` and prints the right value. Dev
+  shells are targets too so sandboxes substitute `clan-cli`
 - `deploy.yml`: after a successful `build.yml` push run on `dev` (or a manual
   dispatch), the `ci` job waits for the `ci.yml` push run of the same commit
   and stops the deploy unless it passed. `ci.py deploy-spec` maps each machine in the
