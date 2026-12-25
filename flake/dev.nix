@@ -41,8 +41,14 @@
         ]
         ++ styleLibraries ps
       );
-      pythonCheck =
-        pkgs.runCommand "liberion-python"
+      pythonTests =
+        {
+          coverage,
+          name,
+          tests,
+          types ? false,
+        }:
+        pkgs.runCommand name
           {
             nativeBuildInputs = [
               pkgs.basedpyright
@@ -52,13 +58,34 @@
           }
           ''
             cd ${self}
-            basedpyright --pythonpath ${lib.getExe python}
+            ${lib.optionalString types ''
+              basedpyright --pythonpath ${lib.getExe python} &
+              types=$!
+            ''}
             export COVERAGE_FILE=$TMPDIR/.coverage
-            ${lib.getExe python} -m coverage run -m pytest
+            ${lib.getExe python} -m coverage run -m pytest ${tests}
             ${lib.getExe python} -m coverage combine --quiet
-            ${lib.getExe python} -m coverage report
+            ${lib.getExe python} -m coverage report ${coverage}
+            ${lib.optionalString types ''
+              wait "$types"
+            ''}
             touch $out
           '';
+      # Two halves of the tests, so CI can run each on its own runner. Each one
+      # enforces full coverage of its own files; together they cover them all.
+      pythonChecks = {
+        python = pythonTests {
+          name = "liberion-python";
+          tests = "--ignore=modules/features/ai";
+          coverage = "--omit='modules/features/ai/*'";
+          types = true;
+        };
+        python-ai = pythonTests {
+          name = "liberion-python-ai";
+          tests = "modules/features/ai";
+          coverage = "--include='modules/features/ai/*'";
+        };
+      };
     in
     {
       treefmt = {
@@ -163,7 +190,7 @@
           else
             throw "tests failed:\n${lib.concatStringsSep "\n" failures}";
       }
-      // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux { python = pythonCheck; };
+      // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux pythonChecks;
 
       devShells.default = pkgs.mkShellNoCC {
         name = "liberion-shell";

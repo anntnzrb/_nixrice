@@ -318,7 +318,8 @@ def test_check_linux_and_darwin_sequences(env: dict[str, str]) -> None:
         "nix",
         (
             'printf \'%s\\n\' "$*" >>"${MOCK_LOG}"\n'
-            'case "$*" in *targets.nix*) printf "[]";; esac\nexit 0\n'
+            'case "$*" in\n*targets.nix*) printf "[]";;\n'
+            '*attrNames*) printf \'["python","style"]\';;\nesac\nexit 0\n'
         ),
     )
     done = ci(env, "check")
@@ -327,6 +328,36 @@ def test_check_linux_and_darwin_sequences(env: dict[str, str]) -> None:
     assert "flake-checker" in log
     assert "flake check" in log
     assert "vars check" in log
+    assert "path:.#checks.x86_64-linux.python" in log
+
+
+def test_check_runs_only_the_named_part(env: dict[str, str]) -> None:
+    done = ci(env, "check", "hosts")
+    assert done.returncode == 0, done.stderr
+    log = Path(env["MOCK_LOG"]).read_text(encoding="utf-8")
+    assert log.count("targets.nix") == 1
+    assert len(log.splitlines()) == 1
+
+    done = ci(env, "check", "bogus")
+    assert done.returncode == 2
+    assert "unknown check: bogus" in done.stderr
+
+
+def test_ci_workflow_runs_every_check_part() -> None:
+    from conftest import (  # noqa: PLC0415 - pytest root fixture helpers
+        is_dict,
+        load_module,
+        yaml_dict,
+    )
+
+    root = SCRIPT.parents[2]
+    text = (root / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+    value: object = yaml_dict(text)
+    for key in ("jobs", "check-parts", "strategy", "matrix"):
+        assert is_dict(value)
+        value = value[key]
+    checks = cast("dict[str, object]", load_module("ci_parts", SCRIPT).CHECKS)
+    assert value == {"part": list(checks)}
 
 
 def test_wsl_image_size_limits(env: dict[str, str], tmp_path: Path) -> None:
@@ -483,7 +514,11 @@ def check_with_platform(
     def record(cmd: list[str], **_kw: object) -> None:
         calls.append(list(cmd))
 
+    def names(cmd: list[str]) -> subprocess.CompletedProcess[str]:
+        return subprocess.CompletedProcess(cmd, 0, '["python","style"]', "")
+
     monkeypatch.setattr(ci, "run", record)
+    monkeypatch.setattr(ci, "capture", names)
     monkeypatch.setattr("platform.system", lambda: system)
 
     def no_rows(_tree: object, _kinds: object) -> str:
@@ -505,6 +540,9 @@ def test_check_darwin_builds_python_gate(monkeypatch: pytest.MonkeyPatch) -> Non
 def test_check_linux_all_systems(monkeypatch: pytest.MonkeyPatch) -> None:
     calls = check_with_platform(monkeypatch, "Linux")
     assert any("--all-systems" in cmd for cmd in calls)
+    built = [cmd for cmd in calls if "path:.#checks.x86_64-linux.style" in cmd]
+    assert len(built) == 1
+    assert "path:.#checks.x86_64-linux.python" not in built[0]
 
 
 def test_run_failure_exits_and_capture_failure_writes_stderr() -> None:

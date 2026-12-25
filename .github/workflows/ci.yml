@@ -18,9 +18,14 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  check:
+  check-parts:
+    name: check ${{ matrix.part }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [flake, hosts, python, python-ai, vars]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -28,8 +33,21 @@ jobs:
 
       - uses: ./.github/actions/setup-nix
 
-      - name: Check flake
-        run: nix run --inputs-from path:. nixpkgs#python3 -- scripts/ci/ci.py check
+      - name: Check ${{ matrix.part }}
+        env:
+          PART: ${{ matrix.part }}
+        run: nix run --inputs-from path:. nixpkgs#python3 -- scripts/ci/ci.py check "$PART"
+
+  check:
+    needs: check-parts
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: All check parts passed
+        env:
+          CHECK_PARTS: ${{ needs.check-parts.result }}
+        run: test "$CHECK_PARTS" = success
 
   probe-plan:
     runs-on: ubuntu-latest

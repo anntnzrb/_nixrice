@@ -21,6 +21,7 @@ import subprocess
 import sys
 import tempfile
 from contextlib import contextmanager
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, NoReturn, cast
 
@@ -29,6 +30,8 @@ if TYPE_CHECKING:
 
 HERE = Path(__file__).resolve().parent
 CACHE = "https://anntnzrb.cachix.org"
+LINUX = "x86_64-linux"
+PYTHON_CHECKS = ("python", "python-ai")
 LIMIT = 40
 
 type Json = str | int | float | bool | list[Json] | dict[str, Json] | None
@@ -630,24 +633,16 @@ def cmd_report(argv: list[str]) -> int:
         return main([str(before_file), str(after_file)])
 
 
-def cmd_check(_argv: list[str]) -> int:
-    """Run the CI check job: flake-checker, flake check, vars check.
+NIX_OPTIONS = ("--option", "eval-cache", "false", "--no-write-lock-file")
 
-    The probe sharding test is pytest-covered (checks.python), so it is not
-    invoked separately here.
 
-    Returns:
-        Zero.
-    """
-    env = dict(os.environ, NIX_FLAKE_CHECKER_CHECK_OUTDATED="false")
+def check_flake() -> None:
+    """Check the lock file, then every flake output except the Python checks."""
     run(
         [
             "nix",
             "run",
-            "--option",
-            "eval-cache",
-            "false",
-            "--no-write-lock-file",
+            *NIX_OPTIONS,
             "--inputs-from",
             "path:.",
             "nixpkgs#flake-checker",
@@ -659,58 +654,108 @@ def cmd_check(_argv: list[str]) -> int:
             "--nixpkgs-keys",
             "nixpkgs,nixpkgs-unstable",
         ],
-        env=env,
+        env=dict(os.environ, NIX_FLAKE_CHECKER_CHECK_OUTDATED="false"),
     )
-    _ = snapshot_rows(Path(), ["darwin", "home"])
-
-    def flake_check(*extra: str) -> None:
+    no_ifd = ("--option", "allow-import-from-derivation", "false")
+    if platform.system() != "Linux":
         run([
             "nix",
             "flake",
             "check",
-            "--option",
-            "eval-cache",
-            "false",
-            "--no-write-lock-file",
-            "--option",
-            "allow-import-from-derivation",
-            "false",
+            *NIX_OPTIONS,
+            *no_ifd,
             "--print-build-logs",
-            *extra,
             "path:.",
         ])
-
-    system = platform.system()
-    if system == "Linux":
-        flake_check("--all-systems", "--no-build")
-    flake_check()
-    if system == "Darwin":
-        run([
-            "nix",
-            "build",
-            "--no-link",
-            "--option",
-            "eval-cache",
-            "false",
-            "--no-write-lock-file",
-            "--print-build-logs",
-            "path:.#checks.x86_64-linux.python",
-        ])
+        return
     run([
         "nix",
-        "develop",
-        "--option",
-        "eval-cache",
-        "false",
-        "--no-write-lock-file",
+        "flake",
+        "check",
+        *NIX_OPTIONS,
+        *no_ifd,
+        "--print-build-logs",
+        "--all-systems",
+        "--no-build",
         "path:.",
-        "-c",
-        "clan",
+    ])
+    names = capture([
+        "nix",
+        "eval",
+        *NIX_OPTIONS,
+        "--json",
+        f"path:.#checks.{LINUX}",
+        "--apply",
+        "builtins.attrNames",
+    ]).stdout
+    run([
+        "nix",
+        "build",
+        *NIX_OPTIONS,
+        *no_ifd,
+        "--no-link",
+        "--print-build-logs",
+        *[
+            f"path:.#checks.{LINUX}.{name}"
+            for name in cast("list[str]", json.loads(names))
+            if name not in PYTHON_CHECKS
+        ],
+    ])
+
+
+def check_hosts() -> None:
+    """Evaluate every darwin machine and home, which `nix flake check` skips."""
+    _ = snapshot_rows(Path(), ["darwin", "home"])
+
+
+def check_python(name: str) -> None:
+    """Build one of the Python checks, which exist only on x86_64-linux."""
+    run([
+        "nix",
+        "build",
+        *NIX_OPTIONS,
+        "--no-link",
+        "--print-build-logs",
+        f"path:.#checks.{LINUX}.{name}",
+    ])
+
+
+def check_vars() -> None:
+    """Check that every machine's generated vars exist and are valid."""
+    run([
+        "nix",
+        "run",
+        *NIX_OPTIONS,
+        "--inputs-from",
+        "path:.",
+        "clan-core#clan-cli",
+        "--",
         "vars",
         "check",
         "--flake",
         "path:.",
     ])
+
+
+CHECKS = {
+    "flake": check_flake,
+    "hosts": check_hosts,
+    **{name: partial(check_python, name) for name in PYTHON_CHECKS},
+    "vars": check_vars,
+}
+
+
+def cmd_check(argv: list[str]) -> int:
+    """Run the named parts of the check gate, or all of them.
+
+    Returns:
+        Zero, two when a part does not exist.
+    """
+    if unknown_parts := [part for part in argv if part not in CHECKS]:
+        print(f"unknown check: {' '.join(unknown_parts)}", file=sys.stderr)
+        return 2
+    for part in argv or CHECKS:
+        CHECKS[part]()
     return 0
 
 

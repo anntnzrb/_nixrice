@@ -37,8 +37,8 @@ deploy *args:
 admins:
     nix develop -c nix run --inputs-from path:. nixpkgs#python3 -- scripts/ci/ci.py admins
 
-check:
-    nix run --inputs-from path:. nixpkgs#python3 -- scripts/ci/ci.py check
+check *parts:
+    nix run --inputs-from path:. nixpkgs#python3 -- scripts/ci/ci.py check {{ parts }}
 
 test:
     nix build --no-link "path:.#checks.$(nix eval --raw --impure --expr builtins.currentSystem).tests"
