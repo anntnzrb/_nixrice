@@ -21,6 +21,7 @@ import subprocess
 import sys
 import tempfile
 from contextlib import contextmanager
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, NoReturn, cast
 
@@ -30,6 +31,7 @@ if TYPE_CHECKING:
 HERE = Path(__file__).resolve().parent
 CACHE = "https://anntnzrb.cachix.org"
 LINUX = "x86_64-linux"
+PYTHON_CHECKS = ("python", "python-ai")
 LIMIT = 40
 
 type Json = str | int | float | bool | list[Json] | dict[str, Json] | None
@@ -635,7 +637,7 @@ NIX_OPTIONS = ("--option", "eval-cache", "false", "--no-write-lock-file")
 
 
 def check_flake() -> None:
-    """Check the lock file, then every flake output except the Python check."""
+    """Check the lock file, then every flake output except the Python checks."""
     run(
         [
             "nix",
@@ -696,7 +698,7 @@ def check_flake() -> None:
         *[
             f"path:.#checks.{LINUX}.{name}"
             for name in cast("list[str]", json.loads(names))
-            if name != "python"
+            if name not in PYTHON_CHECKS
         ],
     ])
 
@@ -706,15 +708,15 @@ def check_hosts() -> None:
     _ = snapshot_rows(Path(), ["darwin", "home"])
 
 
-def check_python() -> None:
-    """Build the Python check, which exists only on x86_64-linux."""
+def check_python(name: str) -> None:
+    """Build one of the Python checks, which exist only on x86_64-linux."""
     run([
         "nix",
         "build",
         *NIX_OPTIONS,
         "--no-link",
         "--print-build-logs",
-        f"path:.#checks.{LINUX}.python",
+        f"path:.#checks.{LINUX}.{name}",
     ])
 
 
@@ -738,7 +740,7 @@ def check_vars() -> None:
 CHECKS = {
     "flake": check_flake,
     "hosts": check_hosts,
-    "python": check_python,
+    **{name: partial(check_python, name) for name in PYTHON_CHECKS},
     "vars": check_vars,
 }
 
