@@ -519,43 +519,29 @@ def flatten(data: Json) -> list[str]:
     return sorted(set(rows))
 
 
-def flat(tree: Path) -> list[str]:
-    """Evaluate fingerprint.nix for a tree and flatten it.
-
-    Returns:
-        The sorted rows; exits with the eval output on stderr when it fails.
-
-    Raises:
-        SystemExit: Status 1 when the evaluation fails.
-    """
-    expr = (
-        f'import {HERE}/fingerprint.nix {{ flake = builtins.getFlake "path:{tree}"; }}'
-    )
-    done = subprocess.run(  # noqa: S603 - fixed nix argv
-        ["nix", "eval", "--impure", "--json", "--expr", expr],  # noqa: S607 - nix from PATH
-        check=False,
-        capture_output=True,
-        text=True,
-    )
-    if done.returncode != 0:
-        _ = sys.stderr.write(done.stderr)
-        raise SystemExit(1)
-    return flatten(parse_json(done.stdout))
-
-
 def evaluate_tree(tree: Path) -> tuple[list[str], str]:
-    """Evaluate what the report compares for one tree.
+    """Evaluate the fingerprint and every target of a tree.
+
+    One evaluation yields both, so they share the machines' configurations.
 
     Returns:
-        The fingerprint rows and the JSON list of every target.
+        The sorted fingerprint rows and the targets as JSON.
     """
-    targets = nix_eval(
-        f'import {HERE}/targets.nix {{ all = true; flake = "path:{tree}"; }}',
-        "--option",
-        "eval-cache",
-        "false",
+    data = cast(
+        "dict[str, Json]",
+        parse_json(
+            nix_eval(
+                f'let flake = builtins.getFlake "path:{tree}"; in {{'
+                f" fingerprint = import {HERE}/fingerprint.nix {{ inherit flake; }};"
+                f" targets = import {HERE}/targets.nix"
+                " { all = true; inherit flake; }; }",
+                "--option",
+                "eval-cache",
+                "false",
+            )
+        ),
     )
-    return flat(tree), targets
+    return flatten(data["fingerprint"]), json.dumps(data["targets"])
 
 
 def diff_rows(before: list[str], after: list[str]) -> list[str]:
