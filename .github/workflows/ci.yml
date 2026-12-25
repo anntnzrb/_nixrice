@@ -31,33 +31,25 @@ jobs:
       - name: Check flake
         run: nix run --inputs-from path:. nixpkgs#python3 -- scripts/ci/ci.py check
 
-  probe-plan:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    outputs:
-      targets: ${{ steps.plan.outputs.targets }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-          sparse-checkout: scripts/ci/parts.json
-          sparse-checkout-cone-mode: false
-
-      - id: plan
-        run: |
-          targets="$(jq -c 'to_entries | map(.key as $target | range(.value) | {target: "\($target)/\(.)"})' scripts/ci/parts.json)"
-          echo "targets=$targets" >> "$GITHUB_OUTPUT"
-          echo "Probe shards: $targets" >> "$GITHUB_STEP_SUMMARY"
-
   probe-shards:
-    needs: probe-plan
     name: probes ${{ matrix.target }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(needs.probe-plan.outputs.targets) }}
+        target:
+          - nixos-probe/0/5
+          - nixos-probe/1/5
+          - nixos-probe/2/5
+          - nixos-probe/3/5
+          - nixos-probe/4/5
+          - darwin-probe/0/4
+          - darwin-probe/1/4
+          - darwin-probe/2/4
+          - darwin-probe/3/4
+          - home-probe/0/7
+          - home-probe/1/7
     steps:
       - uses: actions/checkout@v7
         with:

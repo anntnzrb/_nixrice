@@ -15,6 +15,7 @@ import importlib.util
 import json
 import os
 import platform
+import re
 import shutil
 import signal
 import subprocess
@@ -30,6 +31,7 @@ if TYPE_CHECKING:
 HERE = Path(__file__).resolve().parent
 CACHE = "https://anntnzrb.cachix.org"
 LIMIT = 40
+PROBE_HOSTS = ("nixos-probe", "darwin-probe", "home-probe", "home-darwin-probe")
 
 type Json = str | int | float | bool | list[Json] | dict[str, Json] | None
 type JsonObject = dict[str, Json]
@@ -196,16 +198,6 @@ def cmd_build(argv: list[str]) -> int:
     return 0
 
 
-def probe_parts() -> dict[str, int]:
-    """Read how many shards CI splits each probe target into.
-
-    Returns:
-        The shard count of every probe target.
-    """
-    raw = (HERE / "parts.json").read_text(encoding="utf-8")
-    return cast("dict[str, int]", json.loads(raw))
-
-
 def default_workers(memory_mib: int) -> int:
     """Use one worker per core, but no more than half of physical memory holds.
 
@@ -232,23 +224,25 @@ def unknown(arg: str) -> NoReturn:
     raise SystemExit(2)
 
 
-def validate_target(arg: str) -> tuple[str | None, str]:
-    """Validate a probe target argument.
+def probe_args(arg: str) -> str:
+    """Translate a probe target argument into probes.nix arguments.
+
+    A target is a probe host, or ``<host>/<part>/<parts>`` for one shard of it.
 
     Returns:
-        The target (None when empty) and the part as a nix literal.
+        The nix attributes that select the probes, empty for all of them.
     """
     if not arg:
-        return None, "null"
-    target, slash, part = arg.partition("/")
-    count = probe_parts().get(target)
-    if count is None:
+        return ""
+    match = re.fullmatch(r"([a-z-]+)(?:/([0-9]+)/([0-9]+))?", arg)
+    if match is None or match[1] not in PROBE_HOSTS:
         unknown(arg)
-    if not slash:
-        return target, "null"
-    if not part.isdecimal() or int(part) >= count:
+    host, part, parts = match.groups()
+    if part is None:
+        return f'target = "{host}";'
+    if int(part) >= int(parts):
         unknown(arg)
-    return target, part
+    return f'target = "{host}"; part = {int(part)}; parts = {int(parts)};'
 
 
 def probe_output(root: Path, arg: str) -> str:
@@ -260,7 +254,7 @@ def probe_output(root: Path, arg: str) -> str:
     Raises:
         SystemExit: With the evaluator's exit status when it fails.
     """
-    target, part = validate_target(arg)
+    selection = probe_args(arg)
     src = Path(os.path.realpath(root))
     with tempfile.TemporaryDirectory() as tmpdir:
         tree = Path(os.path.realpath(Path(tmpdir) / "tree"))
@@ -272,12 +266,7 @@ def probe_output(root: Path, arg: str) -> str:
         flake = f"path:{tree}"
         memory = os.environ.get("PROBE_MAX_MEMORY") or "2048"
         workers = os.environ.get("PROBE_WORKERS") or str(default_workers(int(memory)))
-        expr = f'import {HERE}/probes.nix {{ flake = "{flake}"; }}'
-        if target is not None:
-            expr = (
-                f'import {HERE}/probes.nix {{ flake = "{flake}"; '
-                f"target = {json.dumps(target)}; part = {part}; }}"
-            )
+        expr = f'import {HERE}/probes.nix {{ flake = "{flake}"; {selection} }}'
         args = [
             "--workers",
             workers,
