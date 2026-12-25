@@ -67,11 +67,12 @@ case "${expr}" in
     *concatStringsSep*)
         printf '%s' 'nixosConfigurations.solna.config.system.build.toplevel'
         ;;
+    *fingerprint.nix*)
+        printf '{"fingerprint":{"mach":{"key":"value"}},"targets":%s}' \\
+            "$(cat "${MOCK_TARGETS}")"
+        ;;
     *targets.nix* | *deploy-targets.nix*)
         cat "${MOCK_TARGETS}"
-        ;;
-    *fingerprint.nix*)
-        printf '%s' "${MOCK_FINGERPRINT:-{\\"mach\\":{\\"key\\":\\"value\\"}}}"
         ;;
     *rev-parse* | *adminAgeKeys*)
         printf '%s' "${MOCK_ADMINS:-{\\"user\\":\\"annt\\",\\"keys\\":[\\"age1new\\"]}}"

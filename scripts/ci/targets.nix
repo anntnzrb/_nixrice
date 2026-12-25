@@ -3,7 +3,7 @@
   flake,
 }:
 let
-  f = builtins.getFlake flake;
+  f = if builtins.isAttrs flake then flake else builtins.getFlake flake;
   inherit (f.inputs.nixpkgs) lib;
   inherit
     (import "${f}/lib" {

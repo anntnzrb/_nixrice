@@ -498,28 +498,25 @@ def flatten(data: Json) -> list[str]:
     return sorted(set(rows))
 
 
-def flat(tree: Path) -> list[str]:
-    """Evaluate fingerprint.nix for a tree and flatten it.
+def evaluate_tree(tree: Path) -> tuple[list[str], str]:
+    """Evaluate the fingerprint and every target of a tree.
+
+    One evaluation yields both, so they share the machines' configurations.
 
     Returns:
-        The sorted rows; exits with the eval output on stderr when it fails.
-
-    Raises:
-        SystemExit: Status 1 when the evaluation fails.
+        The sorted fingerprint rows and the targets as JSON.
     """
-    expr = (
-        f'import {HERE}/fingerprint.nix {{ flake = builtins.getFlake "path:{tree}"; }}'
-    )
-    done = subprocess.run(  # noqa: S603 - fixed nix argv
-        ["nix", "eval", "--impure", "--json", "--expr", expr],  # noqa: S607 - nix from PATH
-        check=False,
-        capture_output=True,
-        text=True,
-    )
-    if done.returncode != 0:
-        _ = sys.stderr.write(done.stderr)
-        raise SystemExit(1)
-    return flatten(parse_json(done.stdout))
+    expr = f"""
+  let
+    flake = builtins.getFlake "path:{tree}";
+  in
+  {{
+    fingerprint = import {HERE}/fingerprint.nix {{ inherit flake; }};
+    targets = import {HERE}/targets.nix {{ inherit flake; all = true; }};
+  }}"""
+    raw = nix_eval(expr, "--option", "eval-cache", "false")
+    data = cast("dict[str, Json]", parse_json(raw))
+    return flatten(data["fingerprint"]), json.dumps(data["targets"])
 
 
 def diff_rows(before: list[str], after: list[str]) -> list[str]:
@@ -585,20 +582,8 @@ def cmd_report(argv: list[str]) -> int:
     with tempfile.TemporaryDirectory() as tmpdir:
         tmp = Path(tmpdir)
         with base_worktree(tmp, ref) as base:
-            before_rows = flat(base)
-            before_targets = nix_eval(
-                f'import {HERE}/targets.nix {{ all = true; flake = "path:{base}"; }}',
-                "--option",
-                "eval-cache",
-                "false",
-            )
-        after_rows = flat(Path.cwd())
-        after_targets = nix_eval(
-            f'import {HERE}/targets.nix {{ all = true; flake = "path:{Path.cwd()}"; }}',
-            "--option",
-            "eval-cache",
-            "false",
-        )
+            before_rows, before_targets = evaluate_tree(base)
+        after_rows, after_targets = evaluate_tree(Path.cwd())
         _ = sys.stdout.write(report_diff(before_rows, after_rows))
         before_file = tmp / "before.json"
         after_file = tmp / "after.json"
