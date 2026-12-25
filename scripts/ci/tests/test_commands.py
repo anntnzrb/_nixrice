@@ -35,9 +35,9 @@ TARGETS = [
     },
 ]
 
-# Emits the fixture targets for targets.nix deploy-targets.nix evals, "2" for
-# parts.nix, the raw attr list when asked for build attrs, the fingerprint when
-# it mentions fingerprint.nix, and a no-op for everything else.
+# Emits the fixture targets for targets.nix deploy-targets.nix evals, the raw
+# attr list when asked for build attrs, the fingerprint when it mentions
+# fingerprint.nix, and a no-op for everything else.
 NIX_MOCK = """\
 expr=
 out_paths=
@@ -64,9 +64,6 @@ while [ "$#" -gt 0 ]; do
 done
 printf '%s\\n' "$expr" >>"${MOCK_LOG}"
 case "${expr}" in
-    *parts.nix*)
-        printf '2'
-        ;;
     *concatStringsSep*)
         printf '%s' 'nixosConfigurations.solna.config.system.build.toplevel'
         ;;
@@ -168,21 +165,6 @@ def test_build_passes_flake_attributes(env: dict[str, str]) -> None:
     assert done.returncode == 0
     done = ci(env, "build")
     assert done.returncode == 0
-
-
-def test_probe_plan_uses_parts_count(env: dict[str, str]) -> None:
-    done = ci(env, "probe-plan")
-    assert done.returncode == 0
-    entries = cast("list[dict[str, str]]", json.loads(done.stdout))
-    names = [entry["target"] for entry in entries]
-    assert names == [
-        "nixos-probe",
-        "darwin-probe",
-        "home-probe/0",
-        "home-probe/1",
-        "home-darwin-probe/0",
-        "home-darwin-probe/1",
-    ]
 
 
 def test_deploy_spec_agents_and_cache_failure(env: dict[str, str]) -> None:

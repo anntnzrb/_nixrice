@@ -15,6 +15,7 @@ import importlib.util
 import json
 import os
 import platform
+import re
 import shutil
 import signal
 import subprocess
@@ -33,6 +34,7 @@ CACHE = "https://anntnzrb.cachix.org"
 LINUX = "x86_64-linux"
 PYTHON_CHECKS = ("python", "python-ai")
 LIMIT = 40
+PROBE_HOSTS = ("nixos-probe", "darwin-probe", "home-probe", "home-darwin-probe")
 
 type Json = str | int | float | bool | list[Json] | dict[str, Json] | None
 type JsonObject = dict[str, Json]
@@ -199,15 +201,6 @@ def cmd_build(argv: list[str]) -> int:
     return 0
 
 
-def probe_parts() -> int:
-    """Read the probe shard count from parts.nix.
-
-    Returns:
-        The number of home-probe shards.
-    """
-    return int((HERE / "parts.nix").read_text(encoding="utf-8").strip())
-
-
 def default_workers(memory_mib: int) -> int:
     """Use one worker per core, but no more than half of physical memory holds.
 
@@ -234,22 +227,25 @@ def unknown(arg: str) -> NoReturn:
     raise SystemExit(2)
 
 
-def validate_target(arg: str) -> tuple[str | None, str]:
-    """Validate a probe target argument.
+def probe_args(arg: str) -> str:
+    """Translate a probe target argument into probes.nix arguments.
+
+    A target is a probe host, or ``<host>/<part>/<parts>`` for one shard of it.
 
     Returns:
-        The target (None when empty) and the part as a nix literal.
+        The nix attributes that select the probes, empty for all of them.
     """
-    plain = ("", "nixos-probe", "darwin-probe", "home-probe", "home-darwin-probe")
-    if arg in plain:
-        return (arg or None), "null"
-    for prefix in ("home-probe/", "home-darwin-probe/"):
-        if arg.startswith(prefix):
-            part = arg[len(prefix) :]
-            if not part.isdigit() or int(part) >= probe_parts():
-                unknown(arg)
-            return arg[: len(prefix) - 1], part
-    unknown(arg)
+    if not arg:
+        return ""
+    match = re.fullmatch(r"([a-z-]+)(?:/([0-9]+)/([0-9]+))?", arg)
+    if match is None or match[1] not in PROBE_HOSTS:
+        unknown(arg)
+    host, part, parts = match.groups()
+    if part is None:
+        return f'target = "{host}";'
+    if int(part) >= int(parts):
+        unknown(arg)
+    return f'target = "{host}"; part = {int(part)}; parts = {int(parts)};'
 
 
 def probe_output(root: Path, arg: str) -> str:
@@ -261,7 +257,7 @@ def probe_output(root: Path, arg: str) -> str:
     Raises:
         SystemExit: With the evaluator's exit status when it fails.
     """
-    target, part = validate_target(arg)
+    selection = probe_args(arg)
     src = Path(os.path.realpath(root))
     with tempfile.TemporaryDirectory() as tmpdir:
         tree = Path(os.path.realpath(Path(tmpdir) / "tree"))
@@ -273,12 +269,7 @@ def probe_output(root: Path, arg: str) -> str:
         flake = f"path:{tree}"
         memory = os.environ.get("PROBE_MAX_MEMORY") or "2048"
         workers = os.environ.get("PROBE_WORKERS") or str(default_workers(int(memory)))
-        expr = f'import {HERE}/probes.nix {{ flake = "{flake}"; }}'
-        if target is not None:
-            expr = (
-                f'import {HERE}/probes.nix {{ flake = "{flake}"; '
-                f"target = {json.dumps(target)}; part = {part}; }}"
-            )
+        expr = f'import {HERE}/probes.nix {{ flake = "{flake}"; {selection} }}'
         args = [
             "--workers",
             workers,
@@ -353,20 +344,6 @@ def cmd_check_probes(argv: list[str]) -> int:
         diff = difflib.unified_diff(expected, actual, lineterm="")
         _ = sys.stdout.write("\n".join(diff) + "\n")
         return 1
-    return 0
-
-
-def cmd_probe_plan(_argv: list[str]) -> int:
-    """Print the probe shard matrix as compact JSON.
-
-    Returns:
-        Zero.
-    """
-    parts = int(nix_eval(f"toString (import {HERE}/parts.nix)", raw=True))
-    names = ["nixos-probe", "darwin-probe"]
-    names += [f"home-probe/{part}" for part in range(parts)]
-    names += [f"home-darwin-probe/{part}" for part in range(parts)]
-    print(compact([{"target": name} for name in names]))
     return 0
 
 
@@ -849,7 +826,6 @@ def main(argv: list[str] | None = None) -> int:
         "deploy-spec": cmd_deploy_spec,
         "drvdiff": cmd_drvdiff,
         "probe": cmd_probe,
-        "probe-plan": cmd_probe_plan,
         "report": cmd_report,
         "snap": cmd_snap,
         "uncached": cmd_uncached,

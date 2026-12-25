@@ -49,33 +49,37 @@ jobs:
           CHECK_PARTS: ${{ needs.check-parts.result }}
         run: test "$CHECK_PARTS" = success
 
-  probe-plan:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    outputs:
-      targets: ${{ steps.plan.outputs.targets }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-
-      - uses: ./.github/actions/setup-nix
-
-      - id: plan
-        run: |
-          targets="$(nix run --inputs-from path:. nixpkgs#python3 -- scripts/ci/ci.py probe-plan)"
-          echo "targets=$targets" >> "$GITHUB_OUTPUT"
-          echo "Probe shards: $targets" >> "$GITHUB_STEP_SUMMARY"
-
   probe-shards:
-    needs: probe-plan
     name: probes ${{ matrix.target }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(needs.probe-plan.outputs.targets) }}
+        target:
+          - nixos-probe/0/5
+          - nixos-probe/1/5
+          - nixos-probe/2/5
+          - nixos-probe/3/5
+          - nixos-probe/4/5
+          - darwin-probe/0/4
+          - darwin-probe/1/4
+          - darwin-probe/2/4
+          - darwin-probe/3/4
+          - home-probe/0/7
+          - home-probe/1/7
+          - home-probe/2/7
+          - home-probe/3/7
+          - home-probe/4/7
+          - home-probe/5/7
+          - home-probe/6/7
+          - home-darwin-probe/0/7
+          - home-darwin-probe/1/7
+          - home-darwin-probe/2/7
+          - home-darwin-probe/3/7
+          - home-darwin-probe/4/7
+          - home-darwin-probe/5/7
+          - home-darwin-probe/6/7
     steps:
       - uses: actions/checkout@v7
         with:
@@ -86,6 +90,8 @@ jobs:
       - name: Check probes
         env:
           PROBE_TARGET: ${{ matrix.target }}
+          PROBE_WORKERS: 4
+          PROBE_MAX_MEMORY: 3072
         run: nix run --inputs-from path:. nixpkgs#python3 -- scripts/ci/ci.py probes . "$PROBE_TARGET"
 
   probes:

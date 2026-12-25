@@ -227,12 +227,12 @@ def test_defaults_and_target_matrix(probes_env: dict[str, str]) -> None:
 
 def test_shard_selection_and_acceptance(probes_env: dict[str, str]) -> None:
     root = fixture_root(probes_env)
-    for target in ("home-probe", "home-darwin-probe"):
+    for target in ("nixos-probe", "darwin-probe", "home-probe", "home-darwin-probe"):
         for part in (0, 1):
-            done = check_probes(probes_env, root, f"{target}/{part}")
+            done = check_probes(probes_env, root, f"{target}/{part}/2")
             assert done.returncode == 0
             log = Path(probes_env["MOCK_LOG"]).read_text(encoding="utf-8")
-            assert f'target = "{target}"; part = {part};' in log
+            assert f'target = "{target}"; part = {part}; parts = 2;' in log
 
     assert check_probes(probes_env, root, "home-probe").returncode == 0
     assert check_probes(probes_env, root, "home-darwin-probe").returncode == 0
@@ -260,7 +260,7 @@ def test_evaluator_failure_propagates_status(probes_env: dict[str, str]) -> None
     [
         ("probe", "nixos-probe; touch /tmp/probe-target-accepted"),
         ("probes", "nixos-probe; touch /tmp/probe-target-accepted"),
-        ("probes", "home-probe/2"),
+        ("probes", "home-probe/2/2"),
         ("probes", "nixos-probe/0"),
     ],
 )

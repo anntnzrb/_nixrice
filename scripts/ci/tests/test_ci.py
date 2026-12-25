@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, cast
 
 import pytest
 
-from conftest import load_module
+from conftest import is_dict, load_module, yaml_dict
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -103,19 +103,45 @@ def test_report_diff_hidden_rows_closed_before_new_machine() -> None:
     assert "- ... and 5 more" in report_diff()(before, [])
 
 
-def test_validate_target_plain_and_parts() -> None:
-    validate = cast(
-        "Callable[[str], tuple[str | None, str]]",
-        load("ci_validate", "validate_target"),
+def test_probe_args_hosts_and_shards() -> None:
+    probe_args = cast("Callable[[str], str]", load("ci_probe_args", "probe_args"))
+    assert not probe_args("")
+    assert probe_args("nixos-probe") == 'target = "nixos-probe";'
+    assert probe_args("home-probe/1/2") == (
+        'target = "home-probe"; part = 1; parts = 2;'
     )
-    assert validate("") == (None, "null")
-    assert validate("nixos-probe") == ("nixos-probe", "null")
-    assert validate("home-probe/0") == ("home-probe", "0")
-    assert validate("home-darwin-probe/1") == ("home-darwin-probe", "1")
-    for bad in ("home-probe/", "home-probe/x", "home-probe/2", "bogus"):
+    for bad in (
+        "bogus",
+        "bogus/0/1",
+        "home-probe/",
+        "home-probe/0",
+        "home-probe/x/2",
+        "home-probe/2/2",
+        "home-probe/0/2/0",
+    ):
         with pytest.raises(SystemExit) as err:
-            _ = validate(bad)
+            _ = probe_args(bad)
         assert err.value.code == 2
+
+
+def test_ci_workflow_runs_every_probe_shard() -> None:
+    root = SCRIPT.parents[2]
+    text = (root / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+    value: object = yaml_dict(text)
+    for key in ("jobs", "probe-shards", "strategy", "matrix", "target"):
+        assert is_dict(value)
+        value = value[key]
+    targets = cast("list[str]", value)
+    counts = {
+        host: sum(target.startswith(f"{host}/") for target in targets)
+        for host in cast("tuple[str, ...]", load("ci_probe_hosts", "PROBE_HOSTS"))
+    }
+    assert all(counts.values())
+    assert targets == [
+        f"{host}/{part}/{parts}"
+        for host, parts in counts.items()
+        for part in range(parts)
+    ]
 
 
 def test_snapshot_rows_orders_kinds(
