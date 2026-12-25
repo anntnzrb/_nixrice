@@ -26,11 +26,11 @@ in
 
   textGenerationModelSelection = {
     instanceId = "opencode";
-    model = "cliproxy/gemini-4-hydrogen-high";
+    model = "opencode/deepseek-v4.1-flash-free";
     options = [
       {
         id = "variant";
-        value = "high";
+        value = "max";
       }
     ];
   };
