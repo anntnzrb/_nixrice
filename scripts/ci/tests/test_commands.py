@@ -157,7 +157,7 @@ def test_build_uncached_builds_only_cache_misses(env: dict[str, str]) -> None:
         (
             'printf \'%s\\n\' "$*" >>"${MOCK_LOG}"\n'
             'if [ "$1" = eval ]; then printf "%s\\n" "${MOCK_TARGET}"; fi\n'
-            'if [ "$1" = build ]; then exit 3; fi\n'
+            'if [ "$1" = build ]; then exit "${MOCK_BUILD:-0}"; fi\n'
         ),
     )
     missing, cached = (
@@ -172,8 +172,11 @@ def test_build_uncached_builds_only_cache_misses(env: dict[str, str]) -> None:
     assert "build " not in log.read_text(encoding="utf-8")
 
     done = ci(env | {"MOCK_TARGET": missing}, "build-uncached", "x")
-    assert done.returncode == 3
+    assert done.returncode == 0, done.stderr
     assert f"{TARGETS[0]['drvPath']}^*" in log.read_text(encoding="utf-8")
+
+    done = ci(env | {"MOCK_TARGET": missing, "MOCK_BUILD": "3"}, "build-uncached", "x")
+    assert done.returncode == 3
 
 
 def test_build_passes_flake_attributes(env: dict[str, str]) -> None:
