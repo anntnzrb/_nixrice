@@ -5,7 +5,6 @@ from __future__ import annotations
 import contextlib
 import subprocess
 import sys
-import time
 from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol, cast
@@ -123,12 +122,6 @@ def child(code: str) -> subprocess.Popen[bytes]:
     return subprocess.Popen(  # noqa: S603 - fixed argv
         [sys.executable, "-c", code],
     )
-
-
-def reap(proc: subprocess.Popen[bytes], timeout: float = 5) -> None:
-    deadline = time.monotonic() + timeout
-    while proc.poll() is None and time.monotonic() < deadline:
-        time.sleep(0.01)
 
 
 @contextmanager
@@ -320,7 +313,7 @@ def test_blocker_owned_by_us_terms_then_kills_survivor(
         )
 
         def reap_pause(_seconds: float) -> None:
-            reap(polite)
+            _ = polite.wait(timeout=5)
 
         monkeypatch.setattr(module, "pause", reap_pause)
         assert guard.main([APP, "600", "10"]) == 0
@@ -328,7 +321,7 @@ def test_blocker_owned_by_us_terms_then_kills_survivor(
         assert f"sent SIGTERM to WhatsApp pids={polite.pid} {stubborn.pid} :" in out
         assert f"sent SIGKILL to WhatsApp pid={stubborn.pid} after 10s" in out
         assert f"sent SIGKILL to WhatsApp pid={polite.pid}" not in out
-        reap(stubborn)
+        _ = stubborn.wait(timeout=5)
         assert stubborn.poll() is not None
         assert polite.poll() is not None
 
