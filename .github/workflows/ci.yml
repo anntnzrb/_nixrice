@@ -18,7 +18,33 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # A merge whose files match a tree that a pull request already passed.
+  tested:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      reuse: ${{ steps.find.outputs.reuse }}
+    steps:
+      - id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tree="$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA" --jq .commit.tree.sha)"
+          run="$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=tested-$tree" --jq '
+            [.artifacts[] | select(.expired | not).workflow_run
+              | select(.head_repository_id == .repository_id).id][0] // empty')"
+          if test -n "$run"; then
+            echo "reuse=true" >> "$GITHUB_OUTPUT"
+            echo "Already tested in $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$run" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
   check-parts:
+    needs: tested
+    if: ${{ !cancelled() && needs.tested.outputs.reuse != 'true' }}
     name: check ${{ matrix.part }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -39,7 +65,7 @@ jobs:
         run: nix run --inputs-from path:. nixpkgs#python3 -- scripts/ci/ci.py check "$PART"
 
   check:
-    needs: check-parts
+    needs: [tested, check-parts]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -47,9 +73,12 @@ jobs:
       - name: All check parts passed
         env:
           CHECK_PARTS: ${{ needs.check-parts.result }}
-        run: test "$CHECK_PARTS" = success
+          REUSE: ${{ needs.tested.outputs.reuse }}
+        run: test "$CHECK_PARTS" = success || test "$REUSE/$CHECK_PARTS" = true/skipped
 
   probe-shards:
+    needs: tested
+    if: ${{ !cancelled() && needs.tested.outputs.reuse != 'true' }}
     name: probes ${{ matrix.target }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -95,7 +124,7 @@ jobs:
         run: nix run --inputs-from path:. nixpkgs#python3 -- scripts/ci/ci.py probes . "$PROBE_TARGET"
 
   probes:
-    needs: probe-shards
+    needs: [tested, probe-shards]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -103,7 +132,28 @@ jobs:
       - name: All probe shards passed
         env:
           PROBE_SHARDS: ${{ needs.probe-shards.result }}
-        run: test "$PROBE_SHARDS" = success
+          REUSE: ${{ needs.tested.outputs.reuse }}
+        run: test "$PROBE_SHARDS" = success || test "$REUSE/$PROBE_SHARDS" = true/skipped
+
+  record:
+    needs: [check, probes]
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - id: tree
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tree="$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA" --jq .commit.tree.sha)"
+          echo "$tree" > tree
+          echo "tree=$tree" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: tested-${{ steps.tree.outputs.tree }}
+          path: tree
+          retention-days: 14
 
   report:
     if: github.event_name == 'pull_request'
