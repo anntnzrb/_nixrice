@@ -83,6 +83,16 @@ in
       startup = 300;
       command = t3ctl ++ [ "sync" ] ++ flags;
     })
+    # A link dies after 30 unused days and the job fails under 14 days left, so
+    # every 3 days gives a sleeping laptop several chances.
+    (lib.liberion.userJob {
+      name = "t3-links";
+      description = "Keep the T3 Code links to other machines alive";
+      schedule = 259200;
+      startup = 300;
+      timeout = 600;
+      command = t3ctl ++ [ "links" ] ++ flags;
+    })
   ];
 
   options.liberion.ai.t3 = {
