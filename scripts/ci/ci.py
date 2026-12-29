@@ -32,7 +32,7 @@ if TYPE_CHECKING:
 HERE = Path(__file__).resolve().parent
 CACHE = "https://anntnzrb.cachix.org"
 LINUX = "x86_64-linux"
-PYTHON_CHECKS = ("python", "python-ai")
+PYTHON_CHECKS = ("python", "python-ai", "python-cliproxyapi")
 LIMIT = 40
 PROBE_HOSTS = ("nixos-probe", "darwin-probe", "home-probe", "home-darwin-probe")
 

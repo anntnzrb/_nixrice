@@ -71,7 +71,7 @@
             ''}
             touch $out
           '';
-      # Two halves of the tests, so CI can run each on its own runner. Each one
+      # Parts of the tests, so CI can run each on its own runner. Each one
       # enforces full coverage of its own files; together they cover them all.
       pythonChecks = {
         python = pythonTests {
@@ -82,8 +82,13 @@
         };
         python-ai = pythonTests {
           name = "liberion-python-ai";
-          tests = "modules/features/ai";
-          coverage = "--include='modules/features/ai/*'";
+          tests = "modules/features/ai --ignore=modules/features/ai/cliproxyapi";
+          coverage = "--include='modules/features/ai/*' --omit='modules/features/ai/cliproxyapi/*'";
+        };
+        python-cliproxyapi = pythonTests {
+          name = "liberion-python-cliproxyapi";
+          tests = "modules/features/ai/cliproxyapi";
+          coverage = "--include='modules/features/ai/cliproxyapi/*'";
         };
       };
     in
