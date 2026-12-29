@@ -64,7 +64,11 @@ def install_runtime(home: Path, log: Path) -> None:
 
 
 def make_home(
-    root: Path, *, busy_status: str | None, providers: Json = ENABLED_CLAUDE
+    root: Path,
+    *,
+    busy_status: str | None,
+    busy_provider: str = "claudeAgent",
+    providers: Json = ENABLED_CLAUDE,
 ) -> Path:
     home = root / ".t3"
     install_runtime(home, root / "t3.log")
@@ -79,18 +83,60 @@ def make_home(
         encoding="utf-8",
     )
     with closing(sqlite3.connect(userdata / "statev2.sqlite")) as conn, conn:
-        _ = conn.execute(
-            "CREATE TABLE orchestration_v2_projection_runs (thread_id, status)"
-        )
-        _ = conn.execute(
-            "INSERT INTO orchestration_v2_projection_runs VALUES ('a', 'completed')"
+        _ = conn.executescript(
+            """
+            CREATE TABLE orchestration_v2_projection_runs
+                (thread_id, status, provider_instance_id);
+            CREATE TABLE orchestration_v2_projection_threads (thread_id, deleted_at);
+            CREATE TABLE orchestration_v2_projection_provider_threads
+                (thread_id, provider_instance_id, payload_json);
+            CREATE TABLE orchestration_v2_projection_subagents
+                (thread_id, provider_instance_id, origin, status);
+            INSERT INTO orchestration_v2_projection_runs
+                VALUES ('a', 'completed', 'claudeAgent');
+            INSERT INTO orchestration_v2_projection_threads VALUES ('a', NULL);
+            """
         )
         if busy_status is not None:
             _ = conn.execute(
-                "INSERT INTO orchestration_v2_projection_runs VALUES ('b', ?)",
-                (busy_status,),
+                "INSERT INTO orchestration_v2_projection_runs VALUES ('b', ?, ?)",
+                (busy_status, busy_provider),
             )
     return home
+
+
+def add_provider_thread(
+    home: Path,
+    payload: str = '{"pendingBackgroundTasks":[{"taskId":"t","kind":"command"}]}',
+    *,
+    provider: str = "claudeAgent",
+    deleted_at: str | None = None,
+) -> None:
+    database = home / "userdata" / "statev2.sqlite"
+    with closing(sqlite3.connect(database)) as conn, conn:
+        _ = conn.execute(
+            "UPDATE orchestration_v2_projection_threads SET deleted_at = ?",
+            (deleted_at,),
+        )
+        _ = conn.execute(
+            """
+            INSERT INTO orchestration_v2_projection_provider_threads
+                VALUES ('a', ?, ?)
+            """,
+            (provider, payload),
+        )
+
+
+def add_subagent(home: Path, origin: str, status: str) -> None:
+    database = home / "userdata" / "statev2.sqlite"
+    with closing(sqlite3.connect(database)) as conn, conn:
+        _ = conn.execute(
+            """
+            INSERT INTO orchestration_v2_projection_subagents
+                VALUES ('a', 'claudeAgent', ?, ?)
+            """,
+            (origin, status),
+        )
 
 
 def fake_npx(root: Path, body: str) -> Path:
@@ -585,6 +631,10 @@ def test_update_refuses_when_busy_state_is_unreadable(
 def test_update_bootstraps_a_host_without_t3(
     tmp_path: Path, gateway: str, declared: Path
 ) -> None:
+    document = obj(cast("Json", json.loads(declared.read_text(encoding="utf-8"))))
+    _ = declared.write_text(
+        json.dumps(document | {"providerInstances": ENABLED_CLAUDE}), encoding="utf-8"
+    )
     staged = tmp_path / "staged"
     install_runtime(staged, tmp_path / "t3.log")
     home = tmp_path / ".t3"
@@ -598,6 +648,7 @@ def test_update_bootstraps_a_host_without_t3(
     ) == "-y t3@stable service install\n"
     assert (tmp_path / "t3.log").read_text(encoding="utf-8") == "service restart\n"
     assert at(live_settings(home), "storageCleanup", "worktreeAfterDays") == 30
+    assert at(claude_config(home), "customModels") == GPT_ONLY
 
 
 def test_bootstrap_stops_when_the_install_fails(
@@ -630,7 +681,7 @@ def test_sync_before_install_is_a_no_op(
 def test_sync_applies_settings_and_models_without_calling_t3(
     tmp_path: Path, gateway: str, declared: Path
 ) -> None:
-    home = make_home(tmp_path, busy_status="running")
+    home = make_home(tmp_path, busy_status=None)
     result = run(home, gateway, "sync", declared)
     assert result.returncode == 0, result.stderr
     assert not (tmp_path / "t3.log").exists()
@@ -639,6 +690,112 @@ def test_sync_applies_settings_and_models_without_calling_t3(
     assert at(live, "uiOnly") == "kept"
     assert at(live, "storageCleanup", "worktreeAfterDays") == 30
     assert at(claude_config(home), "customModels") == GPT_ONLY
+
+
+@pytest.mark.parametrize("command", ["sync", "update"])
+@pytest.mark.parametrize("work", ["run", "background-task", "subagent"])
+def test_active_claude_work_postpones_only_the_models(
+    tmp_path: Path, gateway: str, declared: Path, command: str, work: str
+) -> None:
+    status = "running" if work == "run" else None
+    home = make_home(tmp_path, busy_status=status, providers=KEPT_PROVIDERS)
+    if work == "background-task":
+        add_provider_thread(home)
+    elif work == "subagent":
+        add_subagent(home, "provider_native", "running")
+    result = run(home, gateway, command, declared)
+    assert result.returncode == 0, result.stderr
+    assert "Claude works in 1 thread(s); postponing its models" in result.stdout
+    assert claude_config(home) == KEPT_CONFIG
+    assert at(live_settings(home), "storageCleanup", "worktreeAfterDays") == 30
+    assert not (tmp_path / "t3.log").exists()
+
+
+def test_sync_applies_postponed_models_once_claude_is_idle(
+    tmp_path: Path, gateway: str, declared: Path
+) -> None:
+    home = make_home(tmp_path, busy_status="running", providers=KEPT_PROVIDERS)
+    _ = run(home, gateway, "sync", declared)
+    assert claude_config(home) == KEPT_CONFIG
+    with (
+        closing(sqlite3.connect(home / "userdata" / "statev2.sqlite")) as conn,
+        conn,
+    ):
+        _ = conn.execute(
+            "UPDATE orchestration_v2_projection_runs SET status = 'completed'"
+        )
+    result = run(home, gateway, "sync", declared)
+    assert result.returncode == 0, result.stderr
+    assert claude_config(home) == {"customModels": GPT_ONLY, "other": 1}
+
+
+def test_work_in_another_provider_does_not_postpone_claude_models(
+    tmp_path: Path, gateway: str, declared: Path
+) -> None:
+    home = make_home(tmp_path, busy_status="running", busy_provider="codex")
+    add_provider_thread(home, provider="codex")
+    result = run(home, gateway, "sync", declared)
+    assert result.returncode == 0, result.stderr
+    assert at(claude_config(home), "customModels") == GPT_ONLY
+
+
+@pytest.mark.parametrize(
+    ("payload", "deleted_at"),
+    [
+        pytest.param("{}", None, id="no-task-list"),
+        pytest.param('{"pendingBackgroundTasks":[]}', None, id="no-tasks"),
+        pytest.param("not json", None, id="invalid-payload"),
+        pytest.param(
+            '{"pendingBackgroundTasks":[{"taskId":"t"}]}',
+            "2026-01-01T00:00:00Z",
+            id="deleted-thread",
+        ),
+    ],
+)
+def test_update_ignores_threads_without_live_background_tasks(
+    tmp_path: Path,
+    gateway: str,
+    declared: Path,
+    payload: str,
+    deleted_at: str | None,
+) -> None:
+    home = make_home(tmp_path, busy_status=None)
+    add_provider_thread(home, payload, deleted_at=deleted_at)
+    result = run(home, gateway, "update", declared)
+    assert result.returncode == 0, result.stderr
+    assert at(claude_config(home), "customModels") == GPT_ONLY
+    assert (tmp_path / "t3.log").exists()
+
+
+@pytest.mark.parametrize(
+    ("origin", "status"),
+    [("provider_native", "completed"), ("app_owned", "running")],
+)
+def test_sync_ignores_subagents_that_do_not_run_inside_claude(
+    tmp_path: Path, gateway: str, declared: Path, origin: str, status: str
+) -> None:
+    home = make_home(tmp_path, busy_status=None)
+    add_subagent(home, origin, status)
+    result = run(home, gateway, "sync", declared)
+    assert result.returncode == 0, result.stderr
+    assert at(claude_config(home), "customModels") == GPT_ONLY
+
+
+@pytest.mark.parametrize("missing", [True, False])
+def test_sync_keeps_claude_models_when_busy_state_is_unreadable(
+    tmp_path: Path, gateway: str, declared: Path, *, missing: bool
+) -> None:
+    home = make_home(tmp_path, busy_status=None, providers=KEPT_PROVIDERS)
+    database = home / "userdata" / "statev2.sqlite"
+    if missing:
+        database.unlink()
+    else:
+        _ = database.write_bytes(b"not a database")
+    result = run(home, gateway, "sync", declared)
+    assert result.returncode == 0, result.stderr
+    assert "cannot tell whether Claude works" in result.stdout
+    assert claude_config(home) == KEPT_CONFIG
+    assert at(live_settings(home), "storageCleanup", "worktreeAfterDays") == 30
 
 
 def test_sync_twice_rewrites_nothing_the_second_time(
