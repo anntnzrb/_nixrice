@@ -8,8 +8,11 @@ import sqlite3
 import subprocess
 import sys
 from contextlib import ExitStack, closing
+from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
+from http.server import BaseHTTPRequestHandler
 from pathlib import Path
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, cast, override
 
 import pytest
 
@@ -23,6 +26,16 @@ if TYPE_CHECKING:
 type Json = str | int | float | bool | list[Json] | dict[str, Json] | None
 
 SCRIPT = Path(__file__).parents[1] / "cli.py"
+# Run the real script with the clock faked: a wait ends at once, and a server that
+# was still starting is up after it.
+LAUNCHER = """
+import os, pathlib, runpy, sys, time
+runtime = pathlib.Path(os.environ["T3CODE_HOME"], "userdata/server-runtime.json")
+late = runtime.with_suffix(".late")
+time.sleep = lambda _seconds: late.exists() and late.rename(runtime)
+sys.argv = sys.argv[1:]
+runpy.run_path(sys.argv[0], run_name="__main__")
+"""
 VERSION = "0.0.1-nightly.1"
 UNREACHABLE = "http://127.0.0.1:1/v1"
 CATALOG: Json = {
@@ -154,7 +167,10 @@ def t3ctl(
         path = f"{bin_dir}{os.pathsep}{path}"
     npx = str(bin_dir / "npx") if bin_dir is not None else "/unused/npx"
     return subprocess.run(  # noqa: S603 - argv built from fixed paths
-        [sys.executable, str(SCRIPT), *arguments, "--channel", "stable", "--npx", npx],
+        [
+            *(sys.executable, "-c", LAUNCHER, str(SCRIPT), *arguments),
+            *("--channel", "stable", "--npx", npx),
+        ],
         env={
             **os.environ,
             "HOME": str(home.parent),
@@ -1089,3 +1105,261 @@ def test_sync_keeps_claude_models_when_the_gateway_is_down(
     assert result.returncode == 0, result.stderr
     assert "gateway catalog unreachable; Claude models unchanged" in result.stdout
     assert claude_config(home) == KEPT_CONFIG
+
+
+TOKEN = "secret-token"  # noqa: S105 - fake credential the output must not show
+ISSUED = json.dumps({"sessionId": "session-1", "token": TOKEN})
+ANSWER: Json = {"result": {"content": [], "isError": False}}
+
+
+@dataclass
+class FakeServer:
+    """Replies of the local MCP endpoint, and the calls it received."""
+
+    replies: dict[str, tuple[int, bytes]] = field(default_factory=dict)
+    login_status: int = 200
+    page_status: int = 200
+    seen: list[dict[str, str | None]] = field(default_factory=list)
+
+    def answer(self, message: dict[str, Json]) -> tuple[int, bytes]:
+        if message["method"] == "initialize":
+            return self.login_status, b'{"result": {}}'
+        if message["method"] == "notifications/initialized":
+            return 202, b""
+        assert at(message, "params", "name") == "t3_environment_read"
+        environment = at(message, "params", "arguments", "environmentId")
+        default = (200, json.dumps(ANSWER).encode())
+        return self.replies.get(str(environment), default)
+
+    def called(self) -> list[str | None]:
+        return [call["environment"] for call in self.seen if call["environment"]]
+
+
+@pytest.fixture
+def mcp() -> FakeServer:
+    return FakeServer()
+
+
+@pytest.fixture
+def origin(mcp: FakeServer) -> Iterator[str]:
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            self.send_response(mcp.page_status)
+            self.send_header("content-length", "0")
+            self.end_headers()
+
+        def do_POST(self) -> None:
+            assert self.path == "/mcp"
+            body = self.rfile.read(int(self.headers["content-length"]))
+            message = obj(cast("Json", json.loads(body)))
+            arguments = obj(message.get("params") or {}).get("arguments")
+            environment = obj(arguments or {}).get("environmentId")
+            mcp.seen.append({
+                "environment": str(environment) if environment else None,
+                "authorization": self.headers["authorization"],
+                "session": self.headers["mcp-session-id"],
+            })
+            status, reply = mcp.answer(message)
+            self.send_response(status)
+            self.send_header("mcp-session-id", "mcp-1")
+            self.send_header("content-length", str(len(reply)))
+            self.end_headers()
+            _ = self.wfile.write(reply)
+
+        @override
+        def log_message(self, format: str, *args: object) -> None:
+            pass
+
+    with loopback_server(Handler) as server:
+        yield f"http://127.0.0.1:{server.server_port}"
+
+
+def linked_home(
+    root: Path, origin: str | None, days: dict[str, int], *, issued: str = ISSUED
+) -> Path:
+    home = make_home(root, busy_status=None)
+    _ = shell_script(
+        home / "runtime" / "versions" / VERSION / "t3",
+        f"""echo "$@" >> {root / "t3.log"}
+[ "$3" = revoke ] || echo '{issued}'""",
+    )
+    if origin is not None:
+        _ = (home / "userdata" / "server-runtime.json").write_text(
+            json.dumps({"origin": origin}), encoding="utf-8"
+        )
+    now = datetime.now(UTC)
+    with closing(sqlite3.connect(home / "userdata" / "statev2.sqlite")) as conn, conn:
+        _ = conn.execute(
+            "CREATE TABLE peer_environment_links (environment_id, label, expires_at)"
+        )
+        _ = conn.executemany(
+            "INSERT INTO peer_environment_links VALUES (?, ?, ?)",
+            [
+                (f"id-{label}", label, (now + timedelta(days=left)).isoformat())
+                for label, left in days.items()
+            ],
+        )
+    return home
+
+
+def t3_calls(root: Path) -> list[str]:
+    log = root / "t3.log"
+    return log.read_text(encoding="utf-8").splitlines() if log.exists() else []
+
+
+ISSUE_CALL = (
+    "auth session issue --json --ttl 5m --subject mcp-client "
+    "--scope orchestration:read --label t3-links"
+)
+REVOKE_CALL = "auth session revoke session-1"
+
+
+def test_links_calls_every_machine_once_and_revokes_the_session(
+    tmp_path: Path, declared: Path, origin: str, mcp: FakeServer
+) -> None:
+    home = linked_home(tmp_path, origin, {"solna": 30, "zadar": 15})
+    settings = (home / "userdata" / "settings.json").read_bytes()
+    result = run(home, UNREACHABLE, "links", declared)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert mcp.called() == ["id-solna", "id-zadar"]
+    assert {call["authorization"] for call in mcp.seen} == {f"Bearer {TOKEN}"}
+    assert [call["session"] for call in mcp.seen] == [None, "mcp-1", "mcp-1", "mcp-1"]
+    assert t3_calls(tmp_path) == [ISSUE_CALL, REVOKE_CALL]
+    assert TOKEN not in result.stdout + result.stderr
+    assert (home / "userdata" / "settings.json").read_bytes() == settings
+
+
+def test_links_reads_the_last_event_of_a_stream(
+    tmp_path: Path, declared: Path, origin: str, mcp: FakeServer
+) -> None:
+    progress = b'event: message\ndata: {"method": "notifications/progress"}\n\n'
+    reply = b"event: message\ndata: " + json.dumps(ANSWER).encode() + b"\n\n"
+    mcp.replies["id-solna"] = (200, progress + reply)
+    home = linked_home(tmp_path, origin, {"solna": 30})
+    result = run(home, UNREACHABLE, "links", declared)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "solna answered" in result.stdout
+
+
+def test_links_continues_past_a_machine_that_does_not_answer(
+    tmp_path: Path, declared: Path, origin: str, mcp: FakeServer
+) -> None:
+    mcp.replies["id-beirut"] = (
+        200,
+        b'{"result": {"isError": true, "content": [{"text": "may be revoked"}]}}',
+    )
+    home = linked_home(tmp_path, origin, {"beirut": 20, "solna": 30})
+    result = run(home, UNREACHABLE, "links", declared)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "beirut did not answer" in result.stdout
+    assert "may be revoked" in result.stdout
+    assert mcp.called() == ["id-beirut", "id-solna"]
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        (200, b'{"error": {"code": -32602}}'),
+        (200, b"[]"),
+        (200, b""),
+        (200, TOKEN.encode()),
+        (500, TOKEN.encode()),
+    ],
+)
+def test_links_fails_when_t3_rejects_one_call(
+    tmp_path: Path,
+    declared: Path,
+    origin: str,
+    mcp: FakeServer,
+    reply: tuple[int, bytes],
+) -> None:
+    mcp.replies["id-beirut"] = reply
+    home = linked_home(tmp_path, origin, {"beirut": 30, "solna": 30})
+    result = run(home, UNREACHABLE, "links", declared)
+    assert result.returncode == 1
+    assert "T3 rejected the call to beirut" in result.stdout
+    assert mcp.called() == ["id-beirut", "id-solna"]
+    assert t3_calls(tmp_path)[-1] == REVOKE_CALL
+    assert TOKEN not in result.stdout + result.stderr
+
+
+@pytest.mark.parametrize("address", ["http://127.0.0.1:1", None])
+def test_links_fails_when_the_server_never_answers(
+    tmp_path: Path, declared: Path, address: str | None
+) -> None:
+    home = linked_home(tmp_path, address, {"solna": 30})
+    result = run(home, UNREACHABLE, "links", declared)
+    assert result.returncode == 1
+    assert "the T3 server does not answer" in result.stdout
+    assert not t3_calls(tmp_path)
+
+
+def test_links_waits_for_a_server_that_is_starting(
+    tmp_path: Path, declared: Path, origin: str, mcp: FakeServer
+) -> None:
+    mcp.page_status = 404
+    home = linked_home(tmp_path, "http://127.0.0.1:1", {"solna": 30})
+    late = home / "userdata" / "server-runtime.late"
+    _ = late.write_text(json.dumps({"origin": origin}), encoding="utf-8")
+    result = run(home, UNREACHABLE, "links", declared)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert mcp.called() == ["id-solna"]
+
+
+def test_links_fails_and_revokes_when_the_server_refuses(
+    tmp_path: Path, declared: Path, origin: str, mcp: FakeServer
+) -> None:
+    mcp.login_status = 401
+    home = linked_home(tmp_path, origin, {"solna": 30})
+    result = run(home, UNREACHABLE, "links", declared)
+    assert result.returncode == 1
+    assert "refused the link calls" in result.stdout
+    assert t3_calls(tmp_path) == [ISSUE_CALL, REVOKE_CALL]
+    assert TOKEN not in result.stdout + result.stderr
+
+
+@pytest.mark.parametrize("days", [13, -1])
+def test_links_fails_when_a_link_is_about_to_expire(
+    tmp_path: Path, declared: Path, origin: str, days: int
+) -> None:
+    home = linked_home(tmp_path, origin, {"solna": 30, "zadar": days})
+    result = run(home, UNREACHABLE, "links", declared)
+    assert result.returncode == 1
+    assert "the link to zadar ends" in result.stdout
+    assert "the link to solna ends" not in result.stdout
+
+
+@pytest.mark.parametrize("issued", ["not json", '{"sessionId": "session-1"}', "[]"])
+def test_links_fails_without_a_session(
+    tmp_path: Path, declared: Path, origin: str, mcp: FakeServer, issued: str
+) -> None:
+    home = linked_home(tmp_path, origin, {"solna": 30}, issued=issued)
+    result = run(home, UNREACHABLE, "links", declared)
+    assert result.returncode == 1
+    assert "did not issue a session" in result.stdout
+    assert not mcp.seen
+
+
+def test_links_does_nothing_without_links(
+    tmp_path: Path, declared: Path, origin: str, mcp: FakeServer
+) -> None:
+    home = linked_home(tmp_path, origin, {})
+    result = run(home, UNREACHABLE, "links", declared)
+    assert result.returncode == 0, result.stderr
+    assert not t3_calls(tmp_path)
+    assert not mcp.seen
+
+
+def test_links_before_install_is_a_no_op(tmp_path: Path, declared: Path) -> None:
+    result = run(tmp_path / ".t3", UNREACHABLE, "links", declared)
+    assert result.returncode == 0, result.stderr
+    assert "not installed" in result.stdout
+
+
+def test_links_fails_when_the_links_are_unreadable(
+    tmp_path: Path, declared: Path
+) -> None:
+    home = make_home(tmp_path, busy_status=None)
+    result = run(home, UNREACHABLE, "links", declared)
+    assert result.returncode == 1
+    assert "cannot read the links" in result.stdout
