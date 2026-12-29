@@ -8,8 +8,11 @@ import sqlite3
 import subprocess
 import sys
 from contextlib import ExitStack, closing
+from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
+from http.server import BaseHTTPRequestHandler
 from pathlib import Path
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, cast, override
 
 import pytest
 
@@ -23,6 +26,16 @@ if TYPE_CHECKING:
 type Json = str | int | float | bool | list[Json] | dict[str, Json] | None
 
 SCRIPT = Path(__file__).parents[1] / "cli.py"
+# Run the real script with the clock faked: a wait ends at once, and a server that
+# was still starting is up after it.
+LAUNCHER = """
+import os, pathlib, runpy, sys, time
+runtime = pathlib.Path(os.environ["T3CODE_HOME"], "userdata/server-runtime.json")
+late = runtime.with_suffix(".late")
+time.sleep = lambda _seconds: late.exists() and late.rename(runtime)
+sys.argv = sys.argv[1:]
+runpy.run_path(sys.argv[0], run_name="__main__")
+"""
 VERSION = "0.0.1-nightly.1"
 UNREACHABLE = "http://127.0.0.1:1/v1"
 CATALOG: Json = {
@@ -64,7 +77,11 @@ def install_runtime(home: Path, log: Path) -> None:
 
 
 def make_home(
-    root: Path, *, busy_status: str | None, providers: Json = ENABLED_CLAUDE
+    root: Path,
+    *,
+    busy_status: str | None,
+    busy_provider: str = "claudeAgent",
+    providers: Json = ENABLED_CLAUDE,
 ) -> Path:
     home = root / ".t3"
     install_runtime(home, root / "t3.log")
@@ -79,18 +96,60 @@ def make_home(
         encoding="utf-8",
     )
     with closing(sqlite3.connect(userdata / "statev2.sqlite")) as conn, conn:
-        _ = conn.execute(
-            "CREATE TABLE orchestration_v2_projection_runs (thread_id, status)"
-        )
-        _ = conn.execute(
-            "INSERT INTO orchestration_v2_projection_runs VALUES ('a', 'completed')"
+        _ = conn.executescript(
+            """
+            CREATE TABLE orchestration_v2_projection_runs
+                (thread_id, status, provider_instance_id);
+            CREATE TABLE orchestration_v2_projection_threads (thread_id, deleted_at);
+            CREATE TABLE orchestration_v2_projection_provider_threads
+                (thread_id, provider_instance_id, payload_json);
+            CREATE TABLE orchestration_v2_projection_subagents
+                (thread_id, provider_instance_id, origin, status);
+            INSERT INTO orchestration_v2_projection_runs
+                VALUES ('a', 'completed', 'claudeAgent');
+            INSERT INTO orchestration_v2_projection_threads VALUES ('a', NULL);
+            """
         )
         if busy_status is not None:
             _ = conn.execute(
-                "INSERT INTO orchestration_v2_projection_runs VALUES ('b', ?)",
-                (busy_status,),
+                "INSERT INTO orchestration_v2_projection_runs VALUES ('b', ?, ?)",
+                (busy_status, busy_provider),
             )
     return home
+
+
+def add_provider_thread(
+    home: Path,
+    payload: str = '{"pendingBackgroundTasks":[{"taskId":"t","kind":"command"}]}',
+    *,
+    provider: str = "claudeAgent",
+    deleted_at: str | None = None,
+) -> None:
+    database = home / "userdata" / "statev2.sqlite"
+    with closing(sqlite3.connect(database)) as conn, conn:
+        _ = conn.execute(
+            "UPDATE orchestration_v2_projection_threads SET deleted_at = ?",
+            (deleted_at,),
+        )
+        _ = conn.execute(
+            """
+            INSERT INTO orchestration_v2_projection_provider_threads
+                VALUES ('a', ?, ?)
+            """,
+            (provider, payload),
+        )
+
+
+def add_subagent(home: Path, origin: str, status: str) -> None:
+    database = home / "userdata" / "statev2.sqlite"
+    with closing(sqlite3.connect(database)) as conn, conn:
+        _ = conn.execute(
+            """
+            INSERT INTO orchestration_v2_projection_subagents
+                VALUES ('a', 'claudeAgent', ?, ?)
+            """,
+            (origin, status),
+        )
 
 
 def fake_npx(root: Path, body: str) -> Path:
@@ -108,7 +167,10 @@ def t3ctl(
         path = f"{bin_dir}{os.pathsep}{path}"
     npx = str(bin_dir / "npx") if bin_dir is not None else "/unused/npx"
     return subprocess.run(  # noqa: S603 - argv built from fixed paths
-        [sys.executable, str(SCRIPT), *arguments, "--channel", "stable", "--npx", npx],
+        [
+            *(sys.executable, "-c", LAUNCHER, str(SCRIPT), *arguments),
+            *("--channel", "stable", "--npx", npx),
+        ],
         env={
             **os.environ,
             "HOME": str(home.parent),
@@ -585,6 +647,10 @@ def test_update_refuses_when_busy_state_is_unreadable(
 def test_update_bootstraps_a_host_without_t3(
     tmp_path: Path, gateway: str, declared: Path
 ) -> None:
+    document = obj(cast("Json", json.loads(declared.read_text(encoding="utf-8"))))
+    _ = declared.write_text(
+        json.dumps(document | {"providerInstances": ENABLED_CLAUDE}), encoding="utf-8"
+    )
     staged = tmp_path / "staged"
     install_runtime(staged, tmp_path / "t3.log")
     home = tmp_path / ".t3"
@@ -598,6 +664,7 @@ def test_update_bootstraps_a_host_without_t3(
     ) == "-y t3@stable service install\n"
     assert (tmp_path / "t3.log").read_text(encoding="utf-8") == "service restart\n"
     assert at(live_settings(home), "storageCleanup", "worktreeAfterDays") == 30
+    assert at(claude_config(home), "customModels") == GPT_ONLY
 
 
 def test_bootstrap_stops_when_the_install_fails(
@@ -630,7 +697,7 @@ def test_sync_before_install_is_a_no_op(
 def test_sync_applies_settings_and_models_without_calling_t3(
     tmp_path: Path, gateway: str, declared: Path
 ) -> None:
-    home = make_home(tmp_path, busy_status="running")
+    home = make_home(tmp_path, busy_status=None)
     result = run(home, gateway, "sync", declared)
     assert result.returncode == 0, result.stderr
     assert not (tmp_path / "t3.log").exists()
@@ -639,6 +706,112 @@ def test_sync_applies_settings_and_models_without_calling_t3(
     assert at(live, "uiOnly") == "kept"
     assert at(live, "storageCleanup", "worktreeAfterDays") == 30
     assert at(claude_config(home), "customModels") == GPT_ONLY
+
+
+@pytest.mark.parametrize("command", ["sync", "update"])
+@pytest.mark.parametrize("work", ["run", "background-task", "subagent"])
+def test_active_claude_work_postpones_only_the_models(
+    tmp_path: Path, gateway: str, declared: Path, command: str, work: str
+) -> None:
+    status = "running" if work == "run" else None
+    home = make_home(tmp_path, busy_status=status, providers=KEPT_PROVIDERS)
+    if work == "background-task":
+        add_provider_thread(home)
+    elif work == "subagent":
+        add_subagent(home, "provider_native", "running")
+    result = run(home, gateway, command, declared)
+    assert result.returncode == 0, result.stderr
+    assert "Claude works in 1 thread(s); postponing its models" in result.stdout
+    assert claude_config(home) == KEPT_CONFIG
+    assert at(live_settings(home), "storageCleanup", "worktreeAfterDays") == 30
+    assert not (tmp_path / "t3.log").exists()
+
+
+def test_sync_applies_postponed_models_once_claude_is_idle(
+    tmp_path: Path, gateway: str, declared: Path
+) -> None:
+    home = make_home(tmp_path, busy_status="running", providers=KEPT_PROVIDERS)
+    _ = run(home, gateway, "sync", declared)
+    assert claude_config(home) == KEPT_CONFIG
+    with (
+        closing(sqlite3.connect(home / "userdata" / "statev2.sqlite")) as conn,
+        conn,
+    ):
+        _ = conn.execute(
+            "UPDATE orchestration_v2_projection_runs SET status = 'completed'"
+        )
+    result = run(home, gateway, "sync", declared)
+    assert result.returncode == 0, result.stderr
+    assert claude_config(home) == {"customModels": GPT_ONLY, "other": 1}
+
+
+def test_work_in_another_provider_does_not_postpone_claude_models(
+    tmp_path: Path, gateway: str, declared: Path
+) -> None:
+    home = make_home(tmp_path, busy_status="running", busy_provider="codex")
+    add_provider_thread(home, provider="codex")
+    result = run(home, gateway, "sync", declared)
+    assert result.returncode == 0, result.stderr
+    assert at(claude_config(home), "customModels") == GPT_ONLY
+
+
+@pytest.mark.parametrize(
+    ("payload", "deleted_at"),
+    [
+        pytest.param("{}", None, id="no-task-list"),
+        pytest.param('{"pendingBackgroundTasks":[]}', None, id="no-tasks"),
+        pytest.param("not json", None, id="invalid-payload"),
+        pytest.param(
+            '{"pendingBackgroundTasks":[{"taskId":"t"}]}',
+            "2026-01-01T00:00:00Z",
+            id="deleted-thread",
+        ),
+    ],
+)
+def test_update_ignores_threads_without_live_background_tasks(
+    tmp_path: Path,
+    gateway: str,
+    declared: Path,
+    payload: str,
+    deleted_at: str | None,
+) -> None:
+    home = make_home(tmp_path, busy_status=None)
+    add_provider_thread(home, payload, deleted_at=deleted_at)
+    result = run(home, gateway, "update", declared)
+    assert result.returncode == 0, result.stderr
+    assert at(claude_config(home), "customModels") == GPT_ONLY
+    assert (tmp_path / "t3.log").exists()
+
+
+@pytest.mark.parametrize(
+    ("origin", "status"),
+    [("provider_native", "completed"), ("app_owned", "running")],
+)
+def test_sync_ignores_subagents_that_do_not_run_inside_claude(
+    tmp_path: Path, gateway: str, declared: Path, origin: str, status: str
+) -> None:
+    home = make_home(tmp_path, busy_status=None)
+    add_subagent(home, origin, status)
+    result = run(home, gateway, "sync", declared)
+    assert result.returncode == 0, result.stderr
+    assert at(claude_config(home), "customModels") == GPT_ONLY
+
+
+@pytest.mark.parametrize("missing", [True, False])
+def test_sync_keeps_claude_models_when_busy_state_is_unreadable(
+    tmp_path: Path, gateway: str, declared: Path, *, missing: bool
+) -> None:
+    home = make_home(tmp_path, busy_status=None, providers=KEPT_PROVIDERS)
+    database = home / "userdata" / "statev2.sqlite"
+    if missing:
+        database.unlink()
+    else:
+        _ = database.write_bytes(b"not a database")
+    result = run(home, gateway, "sync", declared)
+    assert result.returncode == 0, result.stderr
+    assert "cannot tell whether Claude works" in result.stdout
+    assert claude_config(home) == KEPT_CONFIG
+    assert at(live_settings(home), "storageCleanup", "worktreeAfterDays") == 30
 
 
 def test_sync_twice_rewrites_nothing_the_second_time(
@@ -932,3 +1105,261 @@ def test_sync_keeps_claude_models_when_the_gateway_is_down(
     assert result.returncode == 0, result.stderr
     assert "gateway catalog unreachable; Claude models unchanged" in result.stdout
     assert claude_config(home) == KEPT_CONFIG
+
+
+TOKEN = "secret-token"  # noqa: S105 - fake credential the output must not show
+ISSUED = json.dumps({"sessionId": "session-1", "token": TOKEN})
+ANSWER: Json = {"result": {"content": [], "isError": False}}
+
+
+@dataclass
+class FakeServer:
+    """Replies of the local MCP endpoint, and the calls it received."""
+
+    replies: dict[str, tuple[int, bytes]] = field(default_factory=dict)
+    login_status: int = 200
+    page_status: int = 200
+    seen: list[dict[str, str | None]] = field(default_factory=list)
+
+    def answer(self, message: dict[str, Json]) -> tuple[int, bytes]:
+        if message["method"] == "initialize":
+            return self.login_status, b'{"result": {}}'
+        if message["method"] == "notifications/initialized":
+            return 202, b""
+        assert at(message, "params", "name") == "t3_environment_read"
+        environment = at(message, "params", "arguments", "environmentId")
+        default = (200, json.dumps(ANSWER).encode())
+        return self.replies.get(str(environment), default)
+
+    def called(self) -> list[str | None]:
+        return [call["environment"] for call in self.seen if call["environment"]]
+
+
+@pytest.fixture
+def mcp() -> FakeServer:
+    return FakeServer()
+
+
+@pytest.fixture
+def origin(mcp: FakeServer) -> Iterator[str]:
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            self.send_response(mcp.page_status)
+            self.send_header("content-length", "0")
+            self.end_headers()
+
+        def do_POST(self) -> None:
+            assert self.path == "/mcp"
+            body = self.rfile.read(int(self.headers["content-length"]))
+            message = obj(cast("Json", json.loads(body)))
+            arguments = obj(message.get("params") or {}).get("arguments")
+            environment = obj(arguments or {}).get("environmentId")
+            mcp.seen.append({
+                "environment": str(environment) if environment else None,
+                "authorization": self.headers["authorization"],
+                "session": self.headers["mcp-session-id"],
+            })
+            status, reply = mcp.answer(message)
+            self.send_response(status)
+            self.send_header("mcp-session-id", "mcp-1")
+            self.send_header("content-length", str(len(reply)))
+            self.end_headers()
+            _ = self.wfile.write(reply)
+
+        @override
+        def log_message(self, format: str, *args: object) -> None:
+            pass
+
+    with loopback_server(Handler) as server:
+        yield f"http://127.0.0.1:{server.server_port}"
+
+
+def linked_home(
+    root: Path, origin: str | None, days: dict[str, int], *, issued: str = ISSUED
+) -> Path:
+    home = make_home(root, busy_status=None)
+    _ = shell_script(
+        home / "runtime" / "versions" / VERSION / "t3",
+        f"""echo "$@" >> {root / "t3.log"}
+[ "$3" = revoke ] || echo '{issued}'""",
+    )
+    if origin is not None:
+        _ = (home / "userdata" / "server-runtime.json").write_text(
+            json.dumps({"origin": origin}), encoding="utf-8"
+        )
+    now = datetime.now(UTC)
+    with closing(sqlite3.connect(home / "userdata" / "statev2.sqlite")) as conn, conn:
+        _ = conn.execute(
+            "CREATE TABLE peer_environment_links (environment_id, label, expires_at)"
+        )
+        _ = conn.executemany(
+            "INSERT INTO peer_environment_links VALUES (?, ?, ?)",
+            [
+                (f"id-{label}", label, (now + timedelta(days=left)).isoformat())
+                for label, left in days.items()
+            ],
+        )
+    return home
+
+
+def t3_calls(root: Path) -> list[str]:
+    log = root / "t3.log"
+    return log.read_text(encoding="utf-8").splitlines() if log.exists() else []
+
+
+ISSUE_CALL = (
+    "auth session issue --json --ttl 5m --subject mcp-client "
+    "--scope orchestration:read --label t3-links"
+)
+REVOKE_CALL = "auth session revoke session-1"
+
+
+def test_links_calls_every_machine_once_and_revokes_the_session(
+    tmp_path: Path, declared: Path, origin: str, mcp: FakeServer
+) -> None:
+    home = linked_home(tmp_path, origin, {"solna": 30, "zadar": 15})
+    settings = (home / "userdata" / "settings.json").read_bytes()
+    result = run(home, UNREACHABLE, "links", declared)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert mcp.called() == ["id-solna", "id-zadar"]
+    assert {call["authorization"] for call in mcp.seen} == {f"Bearer {TOKEN}"}
+    assert [call["session"] for call in mcp.seen] == [None, "mcp-1", "mcp-1", "mcp-1"]
+    assert t3_calls(tmp_path) == [ISSUE_CALL, REVOKE_CALL]
+    assert TOKEN not in result.stdout + result.stderr
+    assert (home / "userdata" / "settings.json").read_bytes() == settings
+
+
+def test_links_reads_the_last_event_of_a_stream(
+    tmp_path: Path, declared: Path, origin: str, mcp: FakeServer
+) -> None:
+    progress = b'event: message\ndata: {"method": "notifications/progress"}\n\n'
+    reply = b"event: message\ndata: " + json.dumps(ANSWER).encode() + b"\n\n"
+    mcp.replies["id-solna"] = (200, progress + reply)
+    home = linked_home(tmp_path, origin, {"solna": 30})
+    result = run(home, UNREACHABLE, "links", declared)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "solna answered" in result.stdout
+
+
+def test_links_continues_past_a_machine_that_does_not_answer(
+    tmp_path: Path, declared: Path, origin: str, mcp: FakeServer
+) -> None:
+    mcp.replies["id-beirut"] = (
+        200,
+        b'{"result": {"isError": true, "content": [{"text": "may be revoked"}]}}',
+    )
+    home = linked_home(tmp_path, origin, {"beirut": 20, "solna": 30})
+    result = run(home, UNREACHABLE, "links", declared)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "beirut did not answer" in result.stdout
+    assert "may be revoked" in result.stdout
+    assert mcp.called() == ["id-beirut", "id-solna"]
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        (200, b'{"error": {"code": -32602}}'),
+        (200, b"[]"),
+        (200, b""),
+        (200, TOKEN.encode()),
+        (500, TOKEN.encode()),
+    ],
+)
+def test_links_fails_when_t3_rejects_one_call(
+    tmp_path: Path,
+    declared: Path,
+    origin: str,
+    mcp: FakeServer,
+    reply: tuple[int, bytes],
+) -> None:
+    mcp.replies["id-beirut"] = reply
+    home = linked_home(tmp_path, origin, {"beirut": 30, "solna": 30})
+    result = run(home, UNREACHABLE, "links", declared)
+    assert result.returncode == 1
+    assert "T3 rejected the call to beirut" in result.stdout
+    assert mcp.called() == ["id-beirut", "id-solna"]
+    assert t3_calls(tmp_path)[-1] == REVOKE_CALL
+    assert TOKEN not in result.stdout + result.stderr
+
+
+@pytest.mark.parametrize("address", ["http://127.0.0.1:1", None])
+def test_links_fails_when_the_server_never_answers(
+    tmp_path: Path, declared: Path, address: str | None
+) -> None:
+    home = linked_home(tmp_path, address, {"solna": 30})
+    result = run(home, UNREACHABLE, "links", declared)
+    assert result.returncode == 1
+    assert "the T3 server does not answer" in result.stdout
+    assert not t3_calls(tmp_path)
+
+
+def test_links_waits_for_a_server_that_is_starting(
+    tmp_path: Path, declared: Path, origin: str, mcp: FakeServer
+) -> None:
+    mcp.page_status = 404
+    home = linked_home(tmp_path, "http://127.0.0.1:1", {"solna": 30})
+    late = home / "userdata" / "server-runtime.late"
+    _ = late.write_text(json.dumps({"origin": origin}), encoding="utf-8")
+    result = run(home, UNREACHABLE, "links", declared)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert mcp.called() == ["id-solna"]
+
+
+def test_links_fails_and_revokes_when_the_server_refuses(
+    tmp_path: Path, declared: Path, origin: str, mcp: FakeServer
+) -> None:
+    mcp.login_status = 401
+    home = linked_home(tmp_path, origin, {"solna": 30})
+    result = run(home, UNREACHABLE, "links", declared)
+    assert result.returncode == 1
+    assert "refused the link calls" in result.stdout
+    assert t3_calls(tmp_path) == [ISSUE_CALL, REVOKE_CALL]
+    assert TOKEN not in result.stdout + result.stderr
+
+
+@pytest.mark.parametrize("days", [13, -1])
+def test_links_fails_when_a_link_is_about_to_expire(
+    tmp_path: Path, declared: Path, origin: str, days: int
+) -> None:
+    home = linked_home(tmp_path, origin, {"solna": 30, "zadar": days})
+    result = run(home, UNREACHABLE, "links", declared)
+    assert result.returncode == 1
+    assert "the link to zadar ends" in result.stdout
+    assert "the link to solna ends" not in result.stdout
+
+
+@pytest.mark.parametrize("issued", ["not json", '{"sessionId": "session-1"}', "[]"])
+def test_links_fails_without_a_session(
+    tmp_path: Path, declared: Path, origin: str, mcp: FakeServer, issued: str
+) -> None:
+    home = linked_home(tmp_path, origin, {"solna": 30}, issued=issued)
+    result = run(home, UNREACHABLE, "links", declared)
+    assert result.returncode == 1
+    assert "did not issue a session" in result.stdout
+    assert not mcp.seen
+
+
+def test_links_does_nothing_without_links(
+    tmp_path: Path, declared: Path, origin: str, mcp: FakeServer
+) -> None:
+    home = linked_home(tmp_path, origin, {})
+    result = run(home, UNREACHABLE, "links", declared)
+    assert result.returncode == 0, result.stderr
+    assert not t3_calls(tmp_path)
+    assert not mcp.seen
+
+
+def test_links_before_install_is_a_no_op(tmp_path: Path, declared: Path) -> None:
+    result = run(tmp_path / ".t3", UNREACHABLE, "links", declared)
+    assert result.returncode == 0, result.stderr
+    assert "not installed" in result.stdout
+
+
+def test_links_fails_when_the_links_are_unreadable(
+    tmp_path: Path, declared: Path
+) -> None:
+    home = make_home(tmp_path, busy_status=None)
+    result = run(home, UNREACHABLE, "links", declared)
+    assert result.returncode == 1
+    assert "cannot read the links" in result.stdout
