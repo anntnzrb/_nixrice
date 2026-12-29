@@ -26,6 +26,16 @@ if TYPE_CHECKING:
 type Json = str | int | float | bool | list[Json] | dict[str, Json] | None
 
 SCRIPT = Path(__file__).parents[1] / "cli.py"
+# Run the real script with the clock faked: a wait ends at once, and a server that
+# was still starting is up after it.
+LAUNCHER = """
+import os, pathlib, runpy, sys, time
+runtime = pathlib.Path(os.environ["T3CODE_HOME"], "userdata/server-runtime.json")
+late = runtime.with_suffix(".late")
+time.sleep = lambda _seconds: late.exists() and late.rename(runtime)
+sys.argv = sys.argv[1:]
+runpy.run_path(sys.argv[0], run_name="__main__")
+"""
 VERSION = "0.0.1-nightly.1"
 UNREACHABLE = "http://127.0.0.1:1/v1"
 CATALOG: Json = {
@@ -157,7 +167,10 @@ def t3ctl(
         path = f"{bin_dir}{os.pathsep}{path}"
     npx = str(bin_dir / "npx") if bin_dir is not None else "/unused/npx"
     return subprocess.run(  # noqa: S603 - argv built from fixed paths
-        [sys.executable, str(SCRIPT), *arguments, "--channel", "stable", "--npx", npx],
+        [
+            *(sys.executable, "-c", LAUNCHER, str(SCRIPT), *arguments),
+            *("--channel", "stable", "--npx", npx),
+        ],
         env={
             **os.environ,
             "HOME": str(home.parent),
@@ -1105,6 +1118,7 @@ class FakeServer:
 
     replies: dict[str, tuple[int, bytes]] = field(default_factory=dict)
     login_status: int = 200
+    page_status: int = 200
     seen: list[dict[str, str | None]] = field(default_factory=list)
 
     def answer(self, message: dict[str, Json]) -> tuple[int, bytes]:
@@ -1129,6 +1143,11 @@ def mcp() -> FakeServer:
 @pytest.fixture
 def origin(mcp: FakeServer) -> Iterator[str]:
     class Handler(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            self.send_response(mcp.page_status)
+            self.send_header("content-length", "0")
+            self.end_headers()
+
         def do_POST(self) -> None:
             assert self.path == "/mcp"
             body = self.rfile.read(int(self.headers["content-length"]))
@@ -1260,14 +1279,34 @@ def test_links_fails_when_t3_rejects_one_call(
     assert TOKEN not in result.stdout + result.stderr
 
 
-@pytest.mark.parametrize("failure", ["login", "server", "origin"])
-def test_links_fails_and_revokes_when_the_server_refuses(
-    tmp_path: Path, declared: Path, origin: str, mcp: FakeServer, failure: str
+@pytest.mark.parametrize("address", ["http://127.0.0.1:1", None])
+def test_links_fails_when_the_server_never_answers(
+    tmp_path: Path, declared: Path, address: str | None
 ) -> None:
-    if failure == "login":
-        mcp.login_status = 401
-    address = {"server": "http://127.0.0.1:1", "origin": None}.get(failure, origin)
     home = linked_home(tmp_path, address, {"solna": 30})
+    result = run(home, UNREACHABLE, "links", declared)
+    assert result.returncode == 1
+    assert "the T3 server does not answer" in result.stdout
+    assert not t3_calls(tmp_path)
+
+
+def test_links_waits_for_a_server_that_is_starting(
+    tmp_path: Path, declared: Path, origin: str, mcp: FakeServer
+) -> None:
+    mcp.page_status = 404
+    home = linked_home(tmp_path, "http://127.0.0.1:1", {"solna": 30})
+    late = home / "userdata" / "server-runtime.late"
+    _ = late.write_text(json.dumps({"origin": origin}), encoding="utf-8")
+    result = run(home, UNREACHABLE, "links", declared)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert mcp.called() == ["id-solna"]
+
+
+def test_links_fails_and_revokes_when_the_server_refuses(
+    tmp_path: Path, declared: Path, origin: str, mcp: FakeServer
+) -> None:
+    mcp.login_status = 401
+    home = linked_home(tmp_path, origin, {"solna": 30})
     result = run(home, UNREACHABLE, "links", declared)
     assert result.returncode == 1
     assert "refused the link calls" in result.stdout

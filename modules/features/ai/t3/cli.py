@@ -10,6 +10,8 @@ import shutil
 import sqlite3
 import subprocess
 import sys
+import time
+import urllib.error
 import urllib.request
 from contextlib import closing
 from dataclasses import dataclass
@@ -29,6 +31,7 @@ CLAUDE_INSTANCE = "claudeAgent"
 QUOTA_SOURCE = "cliproxy"
 LINK_MARGIN = timedelta(days=14)
 MCP_PROTOCOL = "2025-06-18"
+SERVER_WAITS = (5, 10, 15, 30, 60)
 BUSY_RUN_STATES = ("queued", "preparing", "starting", "running", "waiting")
 
 
@@ -393,6 +396,28 @@ def peer_links(database: Path) -> list[PeerLink]:
     ]
 
 
+def live_origin(ctx: Context) -> str | None:
+    """Wait up to two minutes for the local server, which may be starting.
+
+    Returns:
+        The address of the server, or None when nothing answers there.
+    """
+    for wait in (*SERVER_WAITS, 0):
+        runtime = liberion.read_json_object(ctx.userdata / "server-runtime.json") or {}
+        origin = str(runtime.get("origin"))
+        try:
+            with cast(
+                "HTTPResponse",
+                urllib.request.urlopen(origin, timeout=10),  # noqa: S310 - the local server's own address
+            ):
+                return origin
+        except urllib.error.HTTPError:
+            return origin
+        except (OSError, ValueError):
+            time.sleep(wait)
+    return None
+
+
 def mcp_post(
     origin: str, headers: dict[str, str], body: JsonObject
 ) -> tuple[str | None, JsonObject]:
@@ -522,7 +547,10 @@ def refresh_links(ctx: Context) -> int:
         return 1
     if not links:
         return 0
-    runtime = liberion.read_json_object(ctx.userdata / "server-runtime.json") or {}
+    origin = live_origin(ctx)
+    if origin is None:
+        say("the T3 server does not answer; no link was used")
+        return 1
     issue = [
         *(str(binary), "auth", "session", "issue", "--json", "--ttl", "5m"),
         *("--subject", "mcp-client", "--scope", "orchestration:read"),
@@ -542,7 +570,7 @@ def refresh_links(ctx: Context) -> int:
             say("T3 did not issue a session for the link calls")
             return 1
     try:
-        accepted = call_links(str(runtime.get("origin")), token, links)
+        accepted = call_links(origin, token, links)
     finally:
         revoked = run([str(binary), "auth", "session", "revoke", identifier]) == 0
     limit = datetime.now(UTC) + LINK_MARGIN
