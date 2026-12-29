@@ -58,6 +58,8 @@ jobs:
           persist-credentials: false
 
       - uses: ./.github/actions/setup-nix
+        with:
+          image: "true"
 
       - name: Check ${{ matrix.part }}
         env:
@@ -115,6 +117,8 @@ jobs:
           persist-credentials: false
 
       - uses: ./.github/actions/setup-nix
+        with:
+          image: "true"
 
       - name: Check probes
         env:
@@ -166,6 +170,8 @@ jobs:
           persist-credentials: false
 
       - uses: ./.github/actions/setup-nix
+        with:
+          image: "true"
 
       - name: Report behaviour changes
         env:

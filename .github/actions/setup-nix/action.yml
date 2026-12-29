@@ -1,21 +1,60 @@
 name: Set up Nix and Cachix
-description: Install Nix with the anntnzrb cache; install Cachix only to push
+description: Mount the cached Nix store image or install Nix, with the anntnzrb cache; install Cachix only to push
 inputs:
   cachix-auth-token:
     description: Token for pushing to Cachix
     required: false
+  image:
+    description: Mount the store image that nix-store.yml caches, when there is one
+    default: "false"
   push:
     description: Enable Cachix pushes
     default: "false"
 runs:
   using: composite
   steps:
-    - uses: DeterminateSystems/nix-installer-action@v23
+    - id: image
+      if: inputs.image == 'true' && runner.os == 'Linux'
+      uses: actions/cache/restore@v6
+      with:
+        path: /tmp/nix-store.sqfs
+        key: nix-store-${{ hashFiles('flake.lock', '.github/workflows/nix-store.yml') }}
+        restore-keys: nix-store-
+
+    - if: steps.image.outputs.cache-matched-key != ''
+      shell: bash
+      env:
+        GITHUB_TOKEN: ${{ github.token }}
+      run: |
+        sudo mkdir -p /nix /mnt/nix/{lower,upper,work} /etc/nix
+        sudo mount -t squashfs -o loop,ro /tmp/nix-store.sqfs /mnt/nix/lower
+        sudo mount -t overlay overlay -o lowerdir=/mnt/nix/lower,upperdir=/mnt/nix/upper,workdir=/mnt/nix/work /nix
+        sudo tee /etc/nix/nix.conf >/dev/null <<EOF
+        access-tokens = github.com=$GITHUB_TOKEN
+        auto-allocate-uids = true
+        build-users-group =
+        eval-cores = 0
+        experimental-features = auto-allocate-uids flakes nix-command pipe-operators
+        extra-substituters = https://anntnzrb.cachix.org https://install.determinate.systems
+        extra-trusted-public-keys = anntnzrb.cachix.org-1:hG29RyjX45a9q1nZqdvOJUQ6nRDG/Jj4yt2d1dpWCgE= cache.flakehub.com-3:hJuILl5sVK4iKm86JzgdXW12Y2Hwd5G07qKtHTOcDCM=
+        lazy-trees = true
+        max-jobs = auto
+        trusted-users = root runner
+        EOF
+        bin=/nix/var/nix/profiles/default/bin
+        sudo systemd-run --quiet --unit=nix-daemon --property=Delegate=yes "$bin/nix-daemon"
+        echo "$bin" >> "$GITHUB_PATH"
+        echo "NIX_REMOTE=daemon" >> "$GITHUB_ENV"
+        timeout 15 bash -c 'until test -S /nix/var/nix/daemon-socket/socket; do sleep 0.1; done'
+
+    - if: steps.image.outputs.cache-matched-key == ''
+      uses: DeterminateSystems/nix-installer-action@v23
       with:
         extra-conf: |
           extra-experimental-features = pipe-operators
           extra-substituters = https://anntnzrb.cachix.org
           extra-trusted-public-keys = anntnzrb.cachix.org-1:hG29RyjX45a9q1nZqdvOJUQ6nRDG/Jj4yt2d1dpWCgE=
+
     - if: inputs.push == 'true'
       uses: cachix/cachix-action@v17
       with:
