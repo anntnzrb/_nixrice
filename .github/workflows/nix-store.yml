@@ -1,0 +1,46 @@
+name: Nix store image
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["dev"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nix-store-${{ github.ref }}
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - id: cached
+        uses: actions/cache/restore@v6
+        with:
+          path: /tmp/nix-store.sqfs
+          key: nix-store-${{ hashFiles('flake.lock', '.github/workflows/nix-store.yml') }}
+          lookup-only: true
+
+      - if: steps.cached.outputs.cache-hit != 'true'
+        uses: ./.github/actions/setup-nix
+
+      - name: Pack Nix, the flake inputs and the tools CI runs
+        if: steps.cached.outputs.cache-hit != 'true'
+        run: |
+          nix flake archive path:.
+          nix build --no-link --inputs-from path:. nixpkgs#python3 nixpkgs#nix-eval-jobs nixpkgs#flake-checker clan-core#clan-cli
+          sudo systemctl stop nix-daemon.socket nix-daemon.service determinate-nixd.socket
+          sudo mksquashfs /nix /tmp/nix-store.sqfs -comp zstd -Xcompression-level 19 -quiet -no-progress -e var/determinate var/nix/daemon-socket
+          ls -l /tmp/nix-store.sqfs
+
+      - if: steps.cached.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: /tmp/nix-store.sqfs
+          key: nix-store-${{ hashFiles('flake.lock', '.github/workflows/nix-store.yml') }}
