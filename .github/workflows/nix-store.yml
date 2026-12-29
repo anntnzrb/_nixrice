@@ -3,7 +3,7 @@ name: Nix store image
 on:
   workflow_dispatch:
   push:
-    branches: ["dev"]
+    branches: ["dev", "work/dd2a26a7"]
 
 permissions:
   contents: read
