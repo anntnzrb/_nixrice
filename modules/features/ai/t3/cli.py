@@ -57,6 +57,15 @@ class Context:
         """
         return self.home / "userdata"
 
+    @property
+    def database(self) -> Path:
+        """Database holding threads and runs.
+
+        Returns:
+            The database path under the userdata directory.
+        """
+        return self.userdata / "statev2.sqlite"
+
 
 class Args(argparse.Namespace):
     """Parsed command line."""
@@ -89,22 +98,49 @@ def installed_binary(ctx: Context) -> Path | None:
     return binary if os.access(binary, os.X_OK) else None
 
 
-def busy_threads(ctx: Context) -> int:
-    """Count threads with an orchestration run that has not settled.
+def busy_threads(database: Path, instance: str | None = None) -> int:
+    """Count threads with an unsettled run, background task or native subagent.
+
+    The last two outlive the run that started them. T3 settles all three when it
+    restarts, except in deleted threads, which therefore do not count.
+
+    Args:
+        database: T3's state database.
+        instance: Provider instance to count, or None for all of them.
 
     Returns:
         The number of busy threads.
     """
-    database = ctx.userdata / "statev2.sqlite"
     marks = ", ".join("?" for _ in BUSY_RUN_STATES)
-    query = (
-        "SELECT count(DISTINCT thread_id) FROM orchestration_v2_projection_runs "  # noqa: S608 - only "?" placeholders are interpolated
-        f"WHERE status IN ({marks})"
-    )
+    query = f"""
+        SELECT count(DISTINCT thread_id) FROM (
+            SELECT thread_id, provider_instance_id
+            FROM orchestration_v2_projection_runs
+            WHERE status IN ({marks})
+            UNION ALL
+            SELECT thread_id, provider_instance_id
+            FROM orchestration_v2_projection_provider_threads
+            WHERE CASE WHEN json_valid(payload_json)
+                THEN json_array_length(payload_json, '$.pendingBackgroundTasks') > 0
+                ELSE 0 END
+            UNION ALL
+            SELECT thread_id, provider_instance_id
+            FROM orchestration_v2_projection_subagents
+            WHERE origin = 'provider_native'
+                AND status IN ('pending', 'running', 'waiting')
+        )
+        WHERE (? IS NULL OR provider_instance_id = ?) AND thread_id NOT IN (
+            SELECT thread_id FROM orchestration_v2_projection_threads
+            WHERE deleted_at IS NOT NULL
+        )
+    """  # noqa: S608 - only "?" placeholders are interpolated
     with closing(
         sqlite3.connect(f"file:{database}?mode=ro", uri=True, timeout=10)
     ) as conn:
-        row = cast("tuple[int] | None", conn.execute(query, BUSY_RUN_STATES).fetchone())
+        row = cast(
+            "tuple[int] | None",
+            conn.execute(query, (*BUSY_RUN_STATES, instance, instance)).fetchone(),
+        )
     return row[0] if row else 0
 
 
@@ -274,7 +310,7 @@ def update(ctx: Context) -> int:
         return bootstrap(ctx)
     apply_settings(ctx)
     try:
-        busy = busy_threads(ctx)
+        busy = busy_threads(ctx.database)
     except sqlite3.Error as error:
         say(f"cannot tell whether threads run ({error}); not updating")
         return 1
@@ -365,7 +401,7 @@ def prune(ctx: Context) -> int:
         say("an update is pending; postponing runtime pruning")
         return 0
     try:
-        busy = busy_threads(ctx)
+        busy = busy_threads(ctx.database)
     except sqlite3.Error as error:
         say(f"cannot tell whether threads run ({error}); not pruning")
         return 1

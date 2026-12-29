@@ -64,7 +64,11 @@ def install_runtime(home: Path, log: Path) -> None:
 
 
 def make_home(
-    root: Path, *, busy_status: str | None, providers: Json = ENABLED_CLAUDE
+    root: Path,
+    *,
+    busy_status: str | None,
+    busy_provider: str = "claudeAgent",
+    providers: Json = ENABLED_CLAUDE,
 ) -> Path:
     home = root / ".t3"
     install_runtime(home, root / "t3.log")
@@ -79,18 +83,60 @@ def make_home(
         encoding="utf-8",
     )
     with closing(sqlite3.connect(userdata / "statev2.sqlite")) as conn, conn:
-        _ = conn.execute(
-            "CREATE TABLE orchestration_v2_projection_runs (thread_id, status)"
-        )
-        _ = conn.execute(
-            "INSERT INTO orchestration_v2_projection_runs VALUES ('a', 'completed')"
+        _ = conn.executescript(
+            """
+            CREATE TABLE orchestration_v2_projection_runs
+                (thread_id, status, provider_instance_id);
+            CREATE TABLE orchestration_v2_projection_threads (thread_id, deleted_at);
+            CREATE TABLE orchestration_v2_projection_provider_threads
+                (thread_id, provider_instance_id, payload_json);
+            CREATE TABLE orchestration_v2_projection_subagents
+                (thread_id, provider_instance_id, origin, status);
+            INSERT INTO orchestration_v2_projection_runs
+                VALUES ('a', 'completed', 'claudeAgent');
+            INSERT INTO orchestration_v2_projection_threads VALUES ('a', NULL);
+            """
         )
         if busy_status is not None:
             _ = conn.execute(
-                "INSERT INTO orchestration_v2_projection_runs VALUES ('b', ?)",
-                (busy_status,),
+                "INSERT INTO orchestration_v2_projection_runs VALUES ('b', ?, ?)",
+                (busy_status, busy_provider),
             )
     return home
+
+
+def add_provider_thread(
+    home: Path,
+    payload: str = '{"pendingBackgroundTasks":[{"taskId":"t","kind":"command"}]}',
+    *,
+    provider: str = "claudeAgent",
+    deleted_at: str | None = None,
+) -> None:
+    database = home / "userdata" / "statev2.sqlite"
+    with closing(sqlite3.connect(database)) as conn, conn:
+        _ = conn.execute(
+            "UPDATE orchestration_v2_projection_threads SET deleted_at = ?",
+            (deleted_at,),
+        )
+        _ = conn.execute(
+            """
+            INSERT INTO orchestration_v2_projection_provider_threads
+                VALUES ('a', ?, ?)
+            """,
+            (provider, payload),
+        )
+
+
+def add_subagent(home: Path, origin: str, status: str) -> None:
+    database = home / "userdata" / "statev2.sqlite"
+    with closing(sqlite3.connect(database)) as conn, conn:
+        _ = conn.execute(
+            """
+            INSERT INTO orchestration_v2_projection_subagents
+                VALUES ('a', 'claudeAgent', ?, ?)
+            """,
+            (origin, status),
+        )
 
 
 def fake_npx(root: Path, body: str) -> Path:

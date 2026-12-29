@@ -17,6 +17,7 @@ Facts below were observed in the source of T3 Code 0.1.17. Reverify each one on 
 | --- | --- | --- |
 | Run states that count as busy | `BUSY_RUN_STATES` in `cli.py`; a missing state lets an update or prune interrupt a thread | `OrchestrationV2RunStatus` in `packages/contracts/src/orchestrationV2.ts` |
 | Runs live in `orchestration_v2_projection_runs` in `statev2.sqlite` | `busy_threads` in `cli.py` | `apps/server/src/background/KeepAwake.ts`, `apps/server/src/config.ts` |
+| Work that outlives its run is in `pendingBackgroundTasks` in the `payload_json` of `orchestration_v2_projection_provider_threads`, and in `orchestration_v2_projection_subagents` rows with the origin `provider_native`. T3 settles both, and unsettled runs, when they end and when the server restarts, but not in threads with `deleted_at` set in `orchestration_v2_projection_threads` | `busy_threads` in `cli.py`; work that never settles blocks updates, pruning and Claude models | `apps/server/src/background/KeepAwake.ts`, `reconcileProjection` in `apps/server/src/orchestration-v2/ProviderRuntimeRecoveryService.ts` |
 | Layout of `service-state.json`, `versions/` and `.install-complete` | `installed_binary` and `prune` in `cli.py` | `apps/server/src/serviceLauncher.ts` |
 | Service name `com.t3tools.t3code.service` | `runtime_references` in `cli.py` | `apps/server/src/cloud/bootService.ts` |
 | The launcher loads `~/.t3/service.env` | Darwin telemetry opt-out in `home.nix` | `apps/server/src/serviceLauncher.ts` |
