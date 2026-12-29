@@ -521,17 +521,17 @@ Deploys are supervised: the owner agrees, agents may execute.
   `COPYING`) skip it; PRs always run it because the `dev` ruleset requires
   `check`, `probes` and `builds`, and a path-filtered required check never
   reports and blocks merge
-- `nix-store.yml`: on `dev`, packs Nix, the flake inputs and the tools CI runs
-  into a squashfs image in the Actions cache, once per `flake.lock`. `ci.yml`
-  jobs mount it as `/nix` (`setup-nix` with `image: "true"`); without an image
-  they install Nix, and with an older one they fetch what changed. Pull requests
-  can read it but not replace it. Jobs that push to Cachix always install Nix
 - `build.yml`: every entry of `scripts/ci/build-targets.json` gets a runner
   that evaluates its target, stops if the Cachix cache has it (`ci.py
   build-uncached`), and otherwise builds and pushes it. The list exists so no
   job has to evaluate the fleet before the builds start; `tests/` fails when
   it differs from `scripts/ci/targets.nix` and prints the right value. Dev
   shells are targets too so sandboxes substitute `clan-cli`
+- `nix-store.yml`: on `dev`, packs Nix, the flake inputs and the tools CI runs
+  into a squashfs image in the Actions cache, once per `flake.lock`. `ci.yml`
+  jobs mount it as `/nix` (`setup-nix` with `image: "true"`); without an image
+  they install Nix, and with an older one they fetch what changed. Pull requests
+  can read it but not replace it. Jobs that push to Cachix always install Nix
 - `deploy.yml`: after a successful `build.yml` push run on `dev` (or a manual
   dispatch), the `ci` job waits for the `ci.yml` push run of the same commit
   and stops the deploy unless it passed. `ci.py deploy-spec` maps each machine in the
