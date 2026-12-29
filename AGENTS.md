@@ -521,6 +521,9 @@ Deploys are supervised: the owner agrees, agents may execute.
   `COPYING`) skip it; PRs always run it because the `dev` ruleset requires
   `check`, `probes` and `builds`, and a path-filtered required check never
   reports and blocks merge
+- A push to `dev` whose files match a tree a pull request already passed skips
+  the parts and probes: `record` uploads an artifact named after the tested tree
+  and `tested` looks it up. Any miss or error runs everything
 - `build.yml`: every entry of `scripts/ci/build-targets.json` gets a runner
   that evaluates its target, stops if the Cachix cache has it (`ci.py
   build-uncached`), and otherwise builds and pushes it. The list exists so no
