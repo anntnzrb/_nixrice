@@ -541,8 +541,12 @@ Deploys are supervised: the owner agrees, agents may execute.
   agent's first activation is a `just deploy`/`switch`, since no agent runs yet
 - `dependabot.yml` + `auto-merge.yml`: grouped update PRs that merge themselves
   once the required checks pass, so updates land already built and cached.
-  Dependabot's proxy only reaches hosts declared under `registries`; a flake
-  input on a non-GitHub host needs a `type: git` registry entry there.
+  Dependabot's proxy blocks git.clan.lol and Dependabot does not track the rex
+  tarball, so clan-core and rex are updated by hand. Do not add a `registries`
+  entry without credentials: Dependabot appears to keep running the previous
+  configuration when it cannot use the file. After changing `dependabot.yml`,
+  check that a "Dependabot Updates" run starts and that its job definition has
+  the change.
   `auto-merge.yml` runs on `pull_request` (GitHub blocks `pull_request_target`
   in public repositories by default) and never checks out PR code. The
   `home-manager` entry under `ignore` keeps Dependabot on the release that
@@ -601,7 +605,7 @@ the version pinned in `flake.lock` first
   does not replace it
 - Inputs: `nixpkgs`, `flake-parts`, `treefmt-nix` and every `systems` follow
   clan-core, so `flake.lock` keeps one copy of each; a new input that
-  brings its own copy gets a `follows`. clan-core is a `git+https://` URL so
-  Dependabot can bump it; the dev shell has no LSPs (editors bring their own)
+  brings its own copy gets a `follows`. The dev shell has no LSPs (editors
+  bring their own)
 - After editing `.agents/setup`, stale Amp snapshots stay until
   `amp projects snapshots delete anntnzrb/rice`
