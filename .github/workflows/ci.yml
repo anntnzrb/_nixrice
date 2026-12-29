@@ -25,7 +25,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [flake, hosts, python, python-ai, vars]
+        part: [flake, hosts, python, python-ai, python-cliproxyapi, vars]
     steps:
       - uses: actions/checkout@v7
         with:
