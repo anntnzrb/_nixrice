@@ -1244,11 +1244,15 @@ def test_links_reads_the_last_event_of_a_stream(
 def test_links_continues_past_a_machine_that_does_not_answer(
     tmp_path: Path, declared: Path, origin: str, mcp: FakeServer
 ) -> None:
-    mcp.replies["id-beirut"] = (200, b'{"result": {"isError": true}}')
+    mcp.replies["id-beirut"] = (
+        200,
+        b'{"result": {"isError": true, "content": [{"text": "may be revoked"}]}}',
+    )
     home = linked_home(tmp_path, origin, {"beirut": 20, "solna": 30})
     result = run(home, UNREACHABLE, "links", declared)
     assert result.returncode == 0, result.stdout + result.stderr
     assert "beirut did not answer" in result.stdout
+    assert "may be revoked" in result.stdout
     assert mcp.called() == ["id-beirut", "id-solna"]
 
 

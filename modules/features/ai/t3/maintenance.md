@@ -33,6 +33,13 @@ Facts below were observed in the source of T3 Code 0.1.17. Reverify each one on 
 
 ## Link two machines again
 
+On the machine that links to the other one, remove the old link first. `t3 environment link --from` leaves a link that has not expired as it is, and does not use the code:
+
+```sh
+t3 environment list
+t3 environment unlink <environment-id>
+```
+
 On the machine to reach, create a pairing code:
 
 ```sh

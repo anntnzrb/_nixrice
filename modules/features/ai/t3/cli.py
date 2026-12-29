@@ -508,7 +508,10 @@ def call_link(origin: str, headers: dict[str, str], link: PeerLink) -> bool:
     if not isinstance(result, dict):
         say(f"T3 rejected the call to {link.label}")
         return False
-    say(f"{link.label} {'did not answer' if result.get('isError') else 'answered'}")
+    if result.get("isError"):
+        say(f"{link.label} did not answer: {json.dumps(result.get('content'))}")
+    else:
+        say(f"{link.label} answered")
     return True
 
 
@@ -576,7 +579,7 @@ def refresh_links(ctx: Context) -> int:
     limit = datetime.now(UTC) + LINK_MARGIN
     expiring = [link for link in peer_links(ctx.database) if link.expires < limit]
     for link in expiring:
-        say(f"the link to {link.label} ends {link.expires:%Y-%m-%d}; link it again")
+        say(f"the link to {link.label} ends {link.expires:%Y-%m-%d}; replace it")
     return 0 if accepted and revoked and not expiring else 1
 
 
