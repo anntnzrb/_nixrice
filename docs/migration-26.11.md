@@ -1,11 +1,11 @@
 # Migration to NixOS 26.11 — playbook
 
-Written 2026-12-01, last verified 2026-12-22. Claims are sourced or
+Written 2026-12-01, last verified 2026-12-29. Claims are sourced or
 eval-tested; anything reasoned but not run is marked **inference**. Evaluation
 is not a build or a boot: no 26.11 system has been built or activated yet. Read
 the whole file before touching anything.
 
-## Status (2026-12-22)
+## Status (2026-12-29)
 
 **Not ready: clan-core has no `26.11` branch.** Everything else has shipped.
 
@@ -15,7 +15,7 @@ the whole file before touching anything.
 | NixOS 26.05 | Deprecated; **no security updates after 2026-12-31** | [announcement][nixos-2611], [channels.nix][channels] |
 | clan-core | **Blocked.** Only `26.05` and `main`; no 26.11 branch, release issue or ETA found | [branches][clan-branches] |
 | nix-darwin | `nix-darwin-26.11` exists | [branch][darwin-2611] |
-| home-manager | `release-26.11` exists, declared stable | [notes][hm-notes] |
+| home-manager | `release-26.11` exists, declared stable. `release-26.05` has had no commits since 2026-11-30 | [notes][hm-notes], [26.05 branch][hm-2605] |
 | nixvim | `nixos-26.11` exists | [branch][nixvim-2611] |
 
 rice is still on 26.05 everywhere.
@@ -34,14 +34,24 @@ nixpkgs either way.
    nix flake update clan-core home-manager
    ```
 
-   On 2026-12-23 this moved nixpkgs from 2026-11-16 to 2026-12-21 and stayed on
-   26.05; solna, oulu, zadar, accra, beirut and both dev shells evaluated.
-   Repeat it for the last 26.05 channel update, then `just check` and deploy.
+   On 2026-12-29 this moved nixpkgs from 2026-12-21 to 2026-12-27
+   (`505a3d0e`), the head of the [nixos-26.05 channel][channel-2605] that day.
+   Repeat it if the channel moves again before the end of support, then
+   `just check` and deploy.
 2. **Keep home-manager on `release-26.05` in Dependabot PRs.** Dependabot moved
    it alone to `release-26.11`, in both `flake.nix` and `flake.lock`, while
-   clan-core and nixpkgs stayed on 26.05, which fails evaluation (PRs #400 and
-   #408). The `ignore` entry in `.github/dependabot.yml` now blocks 26.11 and
+   clan-core and nixpkgs stayed on 26.05, which fails evaluation (PRs #400, #408
+   and #420). The `ignore` entry in `.github/dependabot.yml` blocks 26.11 and
    later; commits on `release-26.05` still update.
+
+   PR #420 came after that entry because Dependabot was not reading the file:
+   the [2026-12-28 job][dependabot-job] ran with `"ignore-conditions":[]` and
+   the commit prefix that `12c341ce` had replaced on 2026-11-10. That is the
+   configuration from before `7b960356` added a `registries` block without
+   credentials, and no push that changed the file since then started a job.
+   **Inference:** GitHub rejected the block and kept the last valid file. The
+   block is gone, so clan-core and rex are updated by hand, as they already were
+   in practice.
 
 ## How rice's version pins work
 
@@ -84,6 +94,9 @@ Signals to watch:
 - A prep branch. `gather-breakage-26-05` carried "nixpkgs: set up to track
   26-05" a week before the 26.05 branch started
 - A `26.11: init` commit, or [`next.md`][clan-next] renamed to `26-11.md`
+
+On 2026-12-29 none of these existed: the only release branch was `26.05`, and
+`next.md` still said "not-yet-scheduled".
 
 `main` is not a substitute for the release: its nixpkgs is already
 27.05pre ([flake.lock][clan-lock], since 2026-12-21).
@@ -167,8 +180,9 @@ When clan 26.11 exists:
    - nixvim, inside `neovim-annt`: `nixos-26.05` → `nixos-26.11`
    - in `.github/dependabot.yml`, raise the home-manager `ignore` to `>= 27.05`
    - remove any bridge overrides and the `clan-tools` input
-   - in `overlays/default.nix`, drop `cloud-hypervisor` if 26.11 no longer marks
-     it insecure (26.05 does, which broke munich's evaluation)
+   - in `overlays/default.nix`, drop `cloud-hypervisor`: 26.11 has 55.0, which
+     is [not marked insecure][ch-2611]. 26.05 has 53.1, which is, and that broke
+     munich's evaluation
 2. `nix flake update clan-core home-manager neovim-annt`
 3. Apply every change in "Required code changes" **in the same commit**. The new
    fzf and avahi options do not exist in 26.05.
@@ -198,7 +212,8 @@ When clan 26.11 exists:
    clan 26.05's `clan machines update` registers the boot entry and then always
    runs `switch`, with no boot-only flag ([source][clan-update]). For this
    upgrade the owner runs `just boot` from a checkout on each machine, then
-   reboots. Recheck whether clan 26.11 adds a flag. Have console access for the
+   reboots. `main` had [no such flag][clan-update-args] on 2026-12-29; recheck
+   when clan 26.11 is cut. Have console access for the
    first reboot.
 9. On oulu and zadar, as each user with containers, run `podman system migrate`
    after the reboot if any container used slirp4netns.
@@ -252,31 +267,33 @@ affects the machines above.
 
 ## What changes on this fleet
 
-Values come from evaluating each machine on both releases.
+Values come from evaluating each machine on both releases. The kernel and Podman
+rows were updated on 2026-12-29: 26.05 from the lock, 26.11 from the package
+files at the head of its channel (`c0e0185d`).
 
 | Area | 26.05 (current lock) | 26.11 | Action |
 |---|---|---|---|
-| Kernel, oulu and zadar (`kernel-latest`) | 7.3.4 | 7.3.10 | See below |
-| Kernel, solna | 6.18.63 | 6.18.70 | None, same series |
-| Podman, oulu and zadar | 5.8.9 | **6.2.1** | Boot, reboot, check containers |
+| Kernel, oulu and zadar (`kernel-latest`) | 7.3.11 | **7.4** | See below |
+| Kernel, solna | 6.18.71 | 6.18.71 | None, same version |
+| Podman, oulu and zadar | 5.8.11 | **6.2.1** | Boot, reboot, check containers |
 | `checkReversePath` | loose | loose | None |
 | systemd initrd | on | the only option | None; nothing in rice sets it |
 | D-Bus | broker | broker | None |
 | `programs.fuse` | on | **off** | Enable if a tool needs `fusermount3`; no rice module refers to FUSE |
 | Boot counting | — | off by default | Optional |
 
-- **Kernel**: 7.3 is already running, so it is not a 26.11 jump. **7.4** is
-  next: `release-26.11` made it `linux_latest` on 2026-12-21, though the channel
-  tested here predates that. Expect oulu and zadar to get it at migration and
-  test Wi-Fi and Ethernet after the reboot.
+- **Kernel**: 7.3 is already running, but 26.11 now jumps to **7.4**: its
+  channel has [`linux_latest = linux_7_4`][kernel-2611]. Test Wi-Fi and Ethernet
+  on oulu and zadar after the reboot.
 - **Podman 6** ([notes][nixos-notes]): BoltDB, the iptables backend and
   slirp4netns are gone; pasta is the only rootless network. The config format is
   now split into common, rootful and rootless files. Rootful custom networks
   need a DNS firewall rule unless the interface name starts with `podman`; ours
   are rootless.
 - **systemd-boot**: entries become `nixos-<hash>.conf` and migrate on the next
-  `boot` or `switch`. A fix for invalid version strings in entries was not yet
-  backported ([#602448][pr-602448], open).
+  `boot` or `switch`. The fix for invalid version strings in entries was
+  merged into `release-26.11` on 2026-12-29 ([#602448][pr-602448]) but was not
+  in the `nixos-26.11` channel that day. Migrate from a revision that has it.
 - **Unit restarts from activation scripts**: 26.05 announced their removal for
   26.11, but `release-26.11` still contains the code and only warns. sops-nix
   still uses that path here, but no secret on solna, oulu or zadar sets
@@ -288,7 +305,8 @@ Values come from evaluating each machine on both releases.
   ([#570148][issue-570148], open). We rely on `extraSetFlags`; check them after
   the upgrade.
 - **Avahi**: open cache-poisoning report against 0.9-rc5
-  ([#603702][issue-603702]), about wide-area lookups. Recheck before deploying.
+  ([#603702][issue-603702]), about wide-area lookups, still open on 2026-12-29.
+  Recheck before deploying.
 
 Not applicable: LVM thin pools failing to activate at boot
 ([#596182][issue-596182]; rice has no LVM), nginx, `postgresql_14`, Python 2
@@ -302,6 +320,8 @@ From the unreleased [`next.md`][clan-next]; recheck when 26.11 is cut.
 - `clan state` and the up-to-date check in `clan machines generations` are gone
 - New clans default to age-backed vars; existing clans are unaffected
 - `boot.initrd.systemd.enable` must not be set
+- `monitoring` splits its Alloy config into several files, and `yggdrasil` turns
+  multicast discovery on by default; rice uses neither
 
 ## Don'ts
 
@@ -339,6 +359,12 @@ If a link dies, release notes live in-tree in each repository.
 
 [nixos-2611]: https://nixos.org/blog/announcements/2026/nixos-2611
 [channels]: https://github.com/NixOS/infra/blob/main/channels.nix
+[channel-2605]: https://channels.nixos.org/nixos-26.05
+[hm-2605]: https://github.com/nix-community/home-manager/commits/release-26.05
+[dependabot-job]: https://github.com/anntnzrb/_nixrice/actions/runs/52366194658
+[ch-2611]: https://github.com/NixOS/nixpkgs/blob/c0e0185d28c3/pkgs/by-name/cl/cloud-hypervisor/package.nix
+[kernel-2611]: https://github.com/NixOS/nixpkgs/blob/c0e0185d28c3/pkgs/top-level/linux-kernels.nix#L712
+[clan-update-args]: https://git.clan.lol/clan/clan-core/src/branch/main/pkgs/clan-cli/clan_cli/machines/update.py
 [retro]: https://discourse.nixos.org/t/nixos-26-11-release-retrospective/81763
 [nixos-notes]: https://github.com/NixOS/nixpkgs/blob/release-26.11/nixos/doc/manual/release-notes/rl-2611.section.md
 [nixpkgs-notes]: https://github.com/NixOS/nixpkgs/blob/release-26.11/doc/release-notes/rl-2611.section.md
