@@ -64,6 +64,27 @@
         "type": "github"
       }
     },
+    "cajon": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs-unstable"
+        ]
+      },
+      "locked": {
+        "lastModified": 1798592886,
+        "narHash": "sha256-jMPoRVjhBe29D6iu7GreTzsRfotigk4wLCsq/KP9SlI=",
+        "owner": "anntnzrb",
+        "repo": "cajon",
+        "rev": "bc66735e5c56aaa1740fac1c347e89e9730fd4a9",
+        "type": "github"
+      },
+      "original": {
+        "owner": "anntnzrb",
+        "ref": "main",
+        "repo": "cajon",
+        "type": "github"
+      }
+    },
     "clan-core": {
       "inputs": {
         "data-mesher": "data-mesher",
@@ -642,6 +663,7 @@
     "root": {
       "inputs": {
         "betterfox-nix": "betterfox-nix",
+        "cajon": "cajon",
         "clan-core": "clan-core",
         "determinate": "determinate",
         "fenix": "fenix",
