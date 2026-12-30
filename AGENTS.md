@@ -547,7 +547,8 @@ Deploys are supervised: the owner agrees, agents may execute.
 - `dependabot.yml` + `auto-merge.yml`: grouped update PRs that merge themselves
   once the required checks pass, so updates land already built and cached.
   Dependabot's proxy blocks git.clan.lol and Dependabot does not track the rex
-  tarball, so clan-core and rex are updated by hand. Do not add a `registries`
+  tarball or the Chrome for Testing download in `ai/agent-browser`, so all three
+  are updated by hand. Do not add a `registries`
   entry without credentials: Dependabot appears to keep running the previous
   configuration when it cannot use the file. After changing `dependabot.yml`,
   check that a "Dependabot Updates" run starts and that its job definition has
