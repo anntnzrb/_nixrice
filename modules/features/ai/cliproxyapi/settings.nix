@@ -191,5 +191,27 @@ in
         }
       ];
     }
+    {
+      name = "nexus-custom";
+      base-url = "https://api.fireworks.ai/inference/v1";
+      prefix = "nexus";
+      x-credential-pool = "nexus";
+      support-prompt-cache-key = true;
+      headers = {
+        x-session-affinity = "$CPA-SESSION-ID";
+      };
+      x-model-discovery = true;
+      x-model-include = "accounts/fireworks/(?:models|routers)/((?!spot-)(?!.*-(?:embedding|reranker|flex|spot|us)(?:-|$)).+)";
+      x-model-defaults = {
+        is-compat = true;
+        thinking.levels = [
+          "low"
+          "medium"
+          "high"
+          "xhigh"
+          "max"
+        ];
+      };
+    }
   ];
 }

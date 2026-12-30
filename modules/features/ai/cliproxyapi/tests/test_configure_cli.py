@@ -276,6 +276,31 @@ COMPAT_ERRORS = [
         id="exclude-non-string",
     ),
     pytest.param(
+        compat({"x-credential-pool": "a", "x-model-include": "m"}),
+        "openai-compatibility[0].x-model-include requires x-model-discovery",
+        id="include-without-discovery",
+    ),
+    pytest.param(
+        compat({"x-model-defaults": {}}),
+        "openai-compatibility[0].x-model-defaults requires x-credential-pool",
+        id="defaults-without-pool",
+    ),
+    pytest.param(
+        compat({**DISCOVERY, "x-model-include": 1}),
+        "openai-compatibility[0].x-model-include must be a regular expression",
+        id="include-not-string",
+    ),
+    pytest.param(
+        compat({**DISCOVERY, "x-model-include": "("}),
+        "openai-compatibility[0].x-model-include must be a regular expression",
+        id="include-invalid",
+    ),
+    pytest.param(
+        compat({**DISCOVERY, "x-model-defaults": []}),
+        "openai-compatibility[0].x-model-defaults must be an object",
+        id="defaults-not-object",
+    ),
+    pytest.param(
         compat({**DISCOVERY, "x-model-discovery": "yes"}),
         "openai-compatibility[0].x-model-discovery must be true",
         id="discovery-not-true",
@@ -605,6 +630,32 @@ def test_discovery_without_exclusions_keeps_every_listed_model(
     result = run_cli(tmp_path, discovery_settings(f"{upstream[0]}/ok", exclude=()))
     assert result.code == 0
     assert models_of(result) == [*LISTED, {"name": "hidden"}]
+
+
+@pytest.mark.parametrize(
+    ("include", "extra"),
+    [
+        pytest.param("lab/(new-.+)", {"alias": "new-1"}, id="group"),
+        pytest.param("lab/new-.+", dict[str, str](), id="no-group"),
+    ],
+)
+def test_discovery_filters_and_completes_models(
+    tmp_path: Path, include: str, extra: dict[str, str]
+) -> None:
+    cached = [
+        {"name": "lab/new-1", "thinking": {"levels": ["high"]}},
+        {"name": "lab/old-1"},
+        {"name": "other/lab/new-1"},
+    ]
+    settings_text = compat({
+        **DISCOVERY,
+        "base-url": dead_url(),
+        "x-model-include": include,
+        "x-model-defaults": {"is-compat": True, "thinking": {"levels": ["max"]}},
+    })
+    result = run_cli(tmp_path, settings_text, cache_text=json.dumps({"zen": cached}))
+    assert result.code == 0
+    assert models_of(result) == [{"is-compat": True, **cached[0], **extra}]
 
 
 class CredentialFactory(Protocol):

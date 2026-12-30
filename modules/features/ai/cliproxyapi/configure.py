@@ -8,6 +8,8 @@ credential sections and openai-compatibility pools, validating that every
 referenced pool exists and that no credentials are duplicated. Pools marked
 x-model-discovery list the upstream's current models; the last successful
 listing is cached so an unreachable upstream keeps its previous models.
+x-model-include keeps the ids a regular expression matches in full and exposes
+its first group as the alias; x-model-defaults sets fields the listing omits.
 """
 
 from __future__ import annotations
@@ -30,6 +32,13 @@ POOL_NAME_PATTERN: Final[re.Pattern[str]] = re.compile(r"^[a-z][a-z0-9-]*$")
 POOL_MARKER: Final[str] = "x-credential-pool"
 DISCOVERY_MARKER: Final[str] = "x-model-discovery"
 EXCLUDE_MARKER: Final[str] = "x-model-exclude"
+INCLUDE_MARKER: Final[str] = "x-model-include"
+DEFAULTS_MARKER: Final[str] = "x-model-defaults"
+DISCOVERY_OPTIONS: Final[tuple[str, ...]] = (
+    EXCLUDE_MARKER,
+    INCLUDE_MARKER,
+    DEFAULTS_MARKER,
+)
 DISCOVERY_TIMEOUT_SECONDS: Final[float] = 10.0
 
 
@@ -493,6 +502,79 @@ def expand_native_section(
     return expanded
 
 
+def take_excluded(label: str, profile: dict[str, object]) -> frozenset[str]:
+    """Pop the exclusion marker.
+
+    Returns:
+        The model ids to leave out, empty without a marker.
+
+    Raises:
+        ConfigureError: The marker is not a list of model ids.
+    """
+    raw = profile.pop(EXCLUDE_MARKER, [])
+    if not is_obj_list(raw) or not all(isinstance(m, str) and m for m in raw):
+        msg = f"{label}.{EXCLUDE_MARKER} must be a list of model ids"
+        raise ConfigureError(msg)
+    return frozenset(m for m in raw if isinstance(m, str))
+
+
+def take_include(label: str, profile: dict[str, object]) -> re.Pattern[str] | None:
+    """Pop the inclusion marker.
+
+    Returns:
+        The pattern that model ids must match, or None without a marker.
+
+    Raises:
+        ConfigureError: The marker is not a valid regular expression.
+    """
+    if INCLUDE_MARKER not in profile:
+        return None
+    raw = profile.pop(INCLUDE_MARKER)
+    msg = f"{label}.{INCLUDE_MARKER} must be a regular expression"
+    if not isinstance(raw, str) or not raw:
+        raise ConfigureError(msg)
+    try:
+        return re.compile(raw)
+    except re.error as err:
+        raise ConfigureError(msg) from err
+
+
+def take_defaults(label: str, profile: dict[str, object]) -> dict[str, object]:
+    """Pop the marker with the fields every discovered model starts from.
+
+    Returns:
+        The default fields, empty without a marker.
+
+    Raises:
+        ConfigureError: The marker is not an object.
+    """
+    raw = profile.pop(DEFAULTS_MARKER, {})
+    if not is_obj_dict(raw):
+        msg = f"{label}.{DEFAULTS_MARKER} must be an object"
+        raise ConfigureError(msg)
+    return raw
+
+
+def select_model(
+    model: ModelEntry, include: re.Pattern[str] | None
+) -> dict[str, object] | None:
+    """Match a model against the inclusion pattern.
+
+    Returns:
+        The model, with the pattern's first group as its alias when it has
+        one, or None when the whole id does not match.
+    """
+    entry: dict[str, object] = {**model}
+    if include is None:
+        return entry
+    match = include.fullmatch(model["name"])
+    if match is None:
+        return None
+    if include.groups:
+        entry["alias"] = match.expand(r"\1")
+    return entry
+
+
 def apply_model_discovery(
     label: str,
     profile: dict[str, object],
@@ -505,35 +587,33 @@ def apply_model_discovery(
     Raises:
         ConfigureError: The discovery or exclusion markers are invalid.
     """
-    excluded: frozenset[str] = frozenset()
-    if EXCLUDE_MARKER in profile:
-        raw_excluded = profile.pop(EXCLUDE_MARKER)
-        if DISCOVERY_MARKER not in profile:
-            msg = f"{label}.{EXCLUDE_MARKER} requires {DISCOVERY_MARKER}"
-            raise ConfigureError(msg)
-        if not is_obj_list(raw_excluded) or not all(
-            isinstance(m, str) and m for m in raw_excluded
-        ):
-            msg = f"{label}.{EXCLUDE_MARKER} must be a list of model ids"
-            raise ConfigureError(msg)
-        excluded = frozenset(m for m in raw_excluded if isinstance(m, str))
-    if DISCOVERY_MARKER in profile:
-        if profile.pop(DISCOVERY_MARKER) is not True:
-            msg = f"{label}.{DISCOVERY_MARKER} must be true"
-            raise ConfigureError(msg)
-        if "models" in profile:
-            msg = f"{label} cannot declare models when using {DISCOVERY_MARKER}"
-            raise ConfigureError(msg)
-        profile_name = profile.get("name")
-        base_url = profile.get("base-url")
-        if not isinstance(profile_name, str) or not isinstance(base_url, str):
-            msg = f"{label}.{DISCOVERY_MARKER} requires name and base-url"
-            raise ConfigureError(msg)
-        profile["models"] = [
-            model
-            for model in discover_models(profile_name, base_url, creds[0], fetch, cache)
-            if model["name"] not in excluded
-        ]
+    if DISCOVERY_MARKER not in profile:
+        for marker in DISCOVERY_OPTIONS:
+            if marker in profile:
+                msg = f"{label}.{marker} requires {DISCOVERY_MARKER}"
+                raise ConfigureError(msg)
+        return
+    excluded = take_excluded(label, profile)
+    include = take_include(label, profile)
+    defaults = take_defaults(label, profile)
+    if profile.pop(DISCOVERY_MARKER) is not True:
+        msg = f"{label}.{DISCOVERY_MARKER} must be true"
+        raise ConfigureError(msg)
+    if "models" in profile:
+        msg = f"{label} cannot declare models when using {DISCOVERY_MARKER}"
+        raise ConfigureError(msg)
+    profile_name = profile.get("name")
+    base_url = profile.get("base-url")
+    if not isinstance(profile_name, str) or not isinstance(base_url, str):
+        msg = f"{label}.{DISCOVERY_MARKER} requires name and base-url"
+        raise ConfigureError(msg)
+    listed = discover_models(profile_name, base_url, creds[0], fetch, cache)
+    profile["models"] = [
+        defaults | entry
+        for model in listed
+        if model["name"] not in excluded
+        and (entry := select_model(model, include)) is not None
+    ]
 
 
 def expand_compatibility_section(
@@ -565,7 +645,7 @@ def expand_compatibility_section(
 
         creds = take_pool(label, profile, OWNED_COMPATIBILITY_FIELDS, pools, referenced)
         if creds is None:
-            for marker in (DISCOVERY_MARKER, EXCLUDE_MARKER):
+            for marker in (DISCOVERY_MARKER, *DISCOVERY_OPTIONS):
                 if marker in profile:
                     msg = f"{label}.{marker} requires {POOL_MARKER}"
                     raise ConfigureError(msg)
