@@ -1,5 +1,6 @@
 { inputs, pkgs, ... }: {
   imports = with inputs.self.nixosModules; [
+    agent-browser
     bash
     disko-xfs
     # Hybrid P/E-core scheduling (Thread Director) and the rtw89 Wi-Fi driver need mainline.
