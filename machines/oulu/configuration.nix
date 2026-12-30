@@ -16,4 +16,6 @@
     max-jobs = 6;
     cores = 4;
   };
+
+  programs.nix-ld.libraries = [ pkgs.vulkan-loader ];
 }
