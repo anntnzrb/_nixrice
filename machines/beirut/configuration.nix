@@ -1,5 +1,6 @@
 { inputs, ... }: {
   imports = with inputs.self.darwinModules; [
+    agent-browser
     app-registry
     bash
     brave
