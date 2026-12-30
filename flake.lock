@@ -71,11 +71,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1798668408,
-        "narHash": "sha256-+ICkLywmntlOKeglk47mjGoCsXibC4v7hOZeBiqXHrk=",
+        "lastModified": 1798672072,
+        "narHash": "sha256-0J+GB1AVtEs4VAD23+oroc9uVq/lhc4u/Woe2WlJhhg=",
         "owner": "anntnzrb",
         "repo": "cajon",
-        "rev": "b70e5a40a24c6c251019417e2450e33a96f0a5d7",
+        "rev": "e8efd4bf3c950e32a462b282d311f62b4f990ae8",
         "type": "github"
       },
       "original": {
