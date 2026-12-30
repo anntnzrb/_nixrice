@@ -126,6 +126,11 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
+    cajon = {
+      url = "github:anntnzrb/cajon/main";
+      inputs.nixpkgs.follows = "nixpkgs-unstable";
+    };
+
     nixpkgs-unstable = {
       url = "github:NixOS/nixpkgs/nixos-unstable";
     };

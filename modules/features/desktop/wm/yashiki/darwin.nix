@@ -119,20 +119,6 @@ let
     inherit pkgs;
     user = primaryUser;
   };
-
-  evacuateAerospace = pkgs.writeShellApplication {
-    name = "evacuate-aerospace";
-    runtimeInputs = [ pkgs.gnugrep ];
-    text = ''
-      aerospace() { ${config.homebrew.prefix}/bin/aerospace "$@"; }
-      visible="$(aerospace list-workspaces --monitor all --visible)"
-      target="$(aerospace list-workspaces --focused)"
-      aerospace list-windows --all --format '%{window-id} %{workspace}' | while read -r id ws; do
-        grep -Fxq -- "$ws" <<<"$visible" ||
-          aerospace move-node-to-workspace --window-id "$id" -- "$target"
-      done
-    '';
-  };
 in
 {
   config = {
@@ -154,10 +140,7 @@ in
     };
 
     system.activationScripts.preActivation.text = lib.mkAfter (
-      wm.stop {
-        label = "org.nixos.aerospace";
-        evacuate = lib.getExe evacuateAerospace;
-      }
+      wm.stopAerospace { brewPrefix = config.homebrew.prefix; } + wm.stopCajon
     );
 
     system.activationScripts.postActivation.text = lib.mkAfter (

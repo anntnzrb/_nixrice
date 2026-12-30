@@ -107,15 +107,7 @@ in
         };
 
     system.activationScripts.preActivation.text = lib.mkAfter (
-      wm.stop {
-        label = "org.nixos.yashiki";
-        evacuate = lib.getExe wm.unparkYashiki;
-        leftovers = [
-          "/tmp/yashiki.pid"
-          "/tmp/yashiki.sock"
-          "/tmp/yashiki-events.sock"
-        ];
-      }
+      wm.stopCajon + wm.stopYashiki
     );
 
     system.defaults.NSGlobalDomain = {

@@ -1,9 +1,9 @@
 { inputs, ... }: {
   imports = with inputs.self.darwinModules; [
-    aerospace
     app-registry
     bash
     brave
+    cajon
     essentials
     firefox
     ghostty
