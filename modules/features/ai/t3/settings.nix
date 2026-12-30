@@ -15,6 +15,8 @@ in
   threadGroupsEnabled = true;
   snoozeLimitedThreads = true;
   autoResumeLimitedThreads = true;
+  idleCompaction = "onReturn";
+  compactIdleThreads = false;
   pullRequestMergeMethod = "squash";
   branchNamingMode = "custom";
   branchNameInstructions = "Follow repository branch-naming rules; otherwise use `work/<8-lowercase-hex>`";

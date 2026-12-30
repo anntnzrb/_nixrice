@@ -24,6 +24,7 @@ This covers API-key credentials. OAuth credentials share the client detection bu
 | Fact | Depends on it | Verify in the CLIProxyAPI source |
 | --- | --- | --- |
 | Only listed entrypoints count as native Claude Code. Any other client gets a replaced identity block and its system prompt moved into a message | `claude-header-defaults.native-entrypoints` | `internal/runtime/executor/helps/claude_client_detection.go` |
+| A listed entrypoint keeps the client's own cache markers and misses the one-hour lifetime that cloaked OAuth requests get. Claude Code then writes five-minute cache entries unless `CLAUDE_CODE_PROMPT_CACHE_TTL=1h` or `ENABLE_PROMPT_CACHING_1H=1` is set | `claude-header-defaults.native-entrypoints`; T3 Code (observed on 0.1.18) times `beforeCacheExpires` idle compaction from the reported lifetime | Comment above `native-entrypoints` in `config.example.yaml` |
 | Claude Code versions outside the measured major/minor line are not treated as native | Claude Code updates | `plausibleClaudeCodeVersion` in the same directory |
 | `session-affinity-rebind-on: quota` keeps a session on its account after transient errors | `routing` | `config.example.yaml` |
 | TLS handshakes have no timeout by default | `tls-handshake-timeout-seconds` | `config.example.yaml` |
