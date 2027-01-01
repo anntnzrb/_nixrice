@@ -55,7 +55,7 @@ in
     acpRegistry_devin = {
       driver = "acpRegistry";
       displayName = "Devin";
-      enabled = false;
+      enabled = true;
       config = {
         agentId = "devin";
         commandPath = "devin";
